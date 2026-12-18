@@ -1,6 +1,8 @@
 import os
 import time
 import requests
+import logging
+
 
 API_URL = 'http://127.0.0.1:8091'
 
@@ -108,19 +110,30 @@ def get_stats():
             seed_id = _tag_value(torrent, SEED_TAG)
             if not seed_id:
                 continue
-            state = torrent['state']
+
+            raw_offset = _tag_value(torrent, OFFSET_TAG)
+            try:
+                offset = int(raw_offset) if raw_offset is not None else 0
+            except (TypeError, ValueError):
+                offset = 0
+
+            state = torrent.get('state', 'unknown')
+            uploaded = int(torrent.get('uploaded') or 0) + offset
+            peers = int(torrent.get('num_leechs') or 0) + int(torrent.get('num_seeds') or 0)
+
             stats[seed_id] = {
-                'name': torrent['name'],
-                'uploaded': torrent['uploaded'] + int(_tag_value(torrent, OFFSET_TAG) or 0),
-                'upload_rate': torrent['upspeed'],
-                'peers': torrent['num_leechs'] + torrent['num_seeds'],
-                'seeds': torrent['num_seeds'],
-                'progress': torrent['progress'] * 100,
+                'name': torrent.get('name', ''),
+                'uploaded': uploaded,
+                'upload_rate': int(torrent.get('upspeed') or 0),
+                'peers': peers,
+                'seeds': int(torrent.get('num_seeds') or 0),
+                'progress': float(torrent.get('progress') or 0) * 100,
                 # La BDD du site filtre sur le statut 'seeding'
                 'state': 'seeding' if state in SEEDING_STATES else state,
             }
         return stats
-    except Exception:
+    except Exception as e:
+        logging.warning(f"[qBittorrent] Erreur get_stats: {e}")
         return {}
 
 
