@@ -1,0 +1,160 @@
+import os
+import time
+import requests
+
+API_URL = 'http://127.0.0.1:8080'
+
+# Le lien entre un id du site et un torrent qBittorrent passe par des tags
+SEED_TAG = 'plex-seed-'
+DOWNLOAD_TAG = 'plex-dl-'
+OFFSET_TAG = 'plex-offset-'
+
+# pausedUP = qBittorrent 4.x, stoppedUP = 5.x
+COMPLETE_STATES = {'uploading', 'stalledUP', 'forcedUP', 'queuedUP', 'pausedUP', 'stoppedUP'}
+SEEDING_STATES = {'uploading', 'stalledUP', 'forcedUP'}
+
+_http = requests.Session()
+
+
+def _torrents():
+    resp = _http.get(f'{API_URL}/api/v2/torrents/info', timeout=10)
+    resp.raise_for_status()
+    return resp.json()
+
+
+def _tags(torrent):
+    return [t.strip() for t in torrent.get('tags', '').split(',')]
+
+
+def _tag_value(torrent, prefix):
+    return next((t[len(prefix):] for t in _tags(torrent) if t.startswith(prefix)), None)
+
+
+def _find(tag):
+    return next((t for t in _torrents() if tag in _tags(t)), None)
+
+
+def _add(tag, torrent_path, save_path, category, extra_tags=(), skip_checking=False):
+    if _find(tag):
+        return {'success': True}
+    data = {
+        'savepath': save_path,
+        'category': category,
+        'tags': ','.join([tag, *extra_tags]),
+        'autoTMM': 'false',
+        'contentLayout': 'Original',
+        'skip_checking': 'true' if skip_checking else 'false',
+        # qBittorrent 4.x lit "paused", 5.x lit "stopped"
+        'paused': 'false',
+        'stopped': 'false',
+    }
+    with open(torrent_path, 'rb') as f:
+        resp = _http.post(
+            f'{API_URL}/api/v2/torrents/add',
+            data=data,
+            files={'torrents': (os.path.basename(torrent_path), f, 'application/x-bittorrent')},
+            timeout=30,
+        )
+    if resp.status_code != 200 or resp.text.strip() == 'Fails.':
+        return {
+            'success': False,
+            'error': f'qBittorrent a refusé le torrent (HTTP {resp.status_code}) : '
+                     'déjà présent sans tag Plex-Service, ou fichier invalide',
+        }
+    # L'ajout est asynchrone côté qBittorrent
+    for _ in range(20):
+        if _find(tag):
+            return {'success': True}
+        time.sleep(0.5)
+    return {'success': False, 'error': 'Torrent accepté par qBittorrent mais introuvable après 10s'}
+
+
+def _remove(tag):
+    torrent = _find(tag)
+    if not torrent:
+        return {'success': False, 'error': 'Torrent not found'}
+    resp = _http.post(
+        f'{API_URL}/api/v2/torrents/delete',
+        data={'hashes': torrent['hash'], 'deleteFiles': 'false'},
+        timeout=10,
+    )
+    resp.raise_for_status()
+    return {'success': True}
+
+
+def add_seed(seed_id, torrent_path, data_path, uploaded_offset=0):
+    try:
+        # qBittorrent repart de 0 en upload : le total déjà acquis est mémorisé dans un tag
+        return _add(
+            SEED_TAG + seed_id, torrent_path, data_path, 'plex-seed',
+            extra_tags=[f'{OFFSET_TAG}{int(uploaded_offset)}'],
+            skip_checking=True,
+        )
+    except Exception as e:
+        return {'success': False, 'error': str(e)}
+
+
+def remove_seed(seed_id):
+    try:
+        return _remove(SEED_TAG + seed_id)
+    except Exception as e:
+        return {'success': False, 'error': str(e)}
+
+
+def get_stats():
+    try:
+        stats = {}
+        for torrent in _torrents():
+            seed_id = _tag_value(torrent, SEED_TAG)
+            if not seed_id:
+                continue
+            state = torrent['state']
+            stats[seed_id] = {
+                'name': torrent['name'],
+                'uploaded': torrent['uploaded'] + int(_tag_value(torrent, OFFSET_TAG) or 0),
+                'upload_rate': torrent['upspeed'],
+                'peers': torrent['num_leechs'] + torrent['num_seeds'],
+                'seeds': torrent['num_seeds'],
+                'progress': torrent['progress'] * 100,
+                # La BDD du site filtre sur le statut 'seeding'
+                'state': 'seeding' if state in SEEDING_STATES else state,
+            }
+        return stats
+    except Exception:
+        return {}
+
+
+def add_download(download_id, torrent_path, save_path, resume_data=None):
+    # resume_data ignoré : qBittorrent gère lui-même la reprise
+    try:
+        return _add(DOWNLOAD_TAG + download_id, torrent_path, save_path, 'plex-download')
+    except Exception as e:
+        return {'success': False, 'error': str(e)}
+
+
+def remove_download(download_id):
+    try:
+        return _remove(DOWNLOAD_TAG + download_id)
+    except Exception as e:
+        return {'success': False, 'error': str(e)}
+
+
+def get_download_stats(download_id):
+    try:
+        torrent = _find(DOWNLOAD_TAG + download_id)
+        if not torrent:
+            return {'success': False, 'error': 'Download not found'}
+        return {'success': True, 'stats': {
+            'name': torrent['name'],
+            'progress': torrent['progress'] * 100,
+            'download_rate': torrent['dlspeed'],
+            'upload_rate': torrent['upspeed'],
+            'peers': torrent['num_leechs'] + torrent['num_seeds'],
+            'seeds': torrent['num_seeds'],
+            'downloaded': torrent['downloaded'],
+            'uploaded': torrent['uploaded'],
+            'state': torrent['state'],
+            'is_seeding': torrent['state'] in COMPLETE_STATES,
+        }}
+    except Exception as e:
+        return {'success': False, 'error': str(e)}

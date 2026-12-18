@@ -39,8 +39,8 @@ def start_periodic_stats_update_with_lock(interval=1):
         write_log(f'[PERIODIC] Erreur lors de la gestion du lock périodique : {e}', 'WARNING')
 
 def sync_seeds_with_api():
-    """Synchronise les seeds entre la BDD et l'API libtorrent_service : relance les seeds manquants côté API."""
-    from static.Controleur.libtorrent_client import get_stats
+    """Synchronise les seeds entre la BDD et qBittorrent : relance les seeds manquants côté qBittorrent."""
+    from static.Controleur.qbittorrent_client import get_stats
     from static.Controleur.ControleurDatabase import get_all_seeds_from_sql
     stats_api = get_stats()
     seeds_in_api = set(stats_api.keys())
@@ -80,7 +80,7 @@ signal.signal(signal.SIGINT, shutdown_handler)
 from .ControleurLog import write_log
 from .ControleurConf import ControleurConf
 from .ControleurLibtorrent import configure_session_for_seed
-from static.Controleur.libtorrent_client import add_seed, remove_seed
+from static.Controleur.qbittorrent_client import add_seed, remove_seed
 import time
 import threading
 import json
@@ -372,8 +372,8 @@ def get_seed_stats(seed_id):
     return None
 
 def get_all_seeds():
-    """Retourne la liste de tous les seeds actifs depuis l'API libtorrent_service (source de vérité)."""
-    from static.Controleur.libtorrent_client import get_stats
+    """Retourne la liste de tous les seeds actifs depuis qBittorrent (source de vérité)."""
+    from static.Controleur.qbittorrent_client import get_stats
     from static.Controleur.ControleurDatabase import update_seed_stats_in_db
     stats_api = get_stats()
     seeds_list = []

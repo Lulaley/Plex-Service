@@ -5,7 +5,7 @@ from .ControleurDatabase import (
     use_sql_mode, save_download_to_db, load_downloads_from_db, sync_on_mode_change
 )
 import libtorrent as lt
-from .libtorrent_client import add_download, remove_download, get_download_stats
+from .qbittorrent_client import add_download, remove_download, get_download_stats
 import time
 import re
 import os
@@ -415,11 +415,10 @@ def download_torrent(torrent_file_path, save_path, handle):
 
         stats_response = get_download_stats(handle['id'])
         if not stats_response.get('success'):
-            # Le download a pu disparaître de l'API suite à un redémarrage de libtorrent (VPN).
-            # On tente de le ré-ajouter avant d'abandonner, au lieu de laisser un doublon sans up/down.
+            # ~1 min de tolérance : qBittorrent peut être en cours de redémarrage (watchdog VPN)
             stats_fail_count += 1
             write_log(f"[DOWNLOAD_TORRENT] Erreur stats: {stats_response.get('error', 'Unknown error')} (tentative {stats_fail_count})", "WARNING")
-            if stats_fail_count <= 5:
+            if stats_fail_count <= 30:
                 time.sleep(2)
                 retry = add_download(
                     download_id=handle['id'],
