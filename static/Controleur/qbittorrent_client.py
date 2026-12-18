@@ -2,7 +2,7 @@ import os
 import time
 import requests
 
-API_URL = 'http://127.0.0.1:8080'
+API_URL = 'http://127.0.0.1:8091'
 
 # Le lien entre un id du site et un torrent qBittorrent passe par des tags
 SEED_TAG = 'plex-seed-'
