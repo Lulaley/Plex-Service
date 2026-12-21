@@ -29,6 +29,11 @@ _mode_sync_lock = threading.Lock()
 # Fréquence des logs de progression dans la boucle de téléchargement (en secondes)
 PROGRESS_LOG_INTERVAL = 30
 
+# Coupure de qBittorrent tolérée avant de suspendre le suivi d'un download (secondes)
+QBT_OUTAGE_TOLERANCE = 15 * 60
+# Délai entre deux tentatives pendant une coupure (secondes)
+QBT_RETRY_DELAY = 10
+
 def _bdecode(data, i=0):
     """Décode une valeur bencode à partir de l'index i. Retourne (valeur, index suivant)."""
     c = data[i:i + 1]
@@ -457,6 +462,7 @@ def download_torrent(torrent_file_path, save_path, handle):
 
     # Boucle de monitoring via l'API
     stats_fail_count = 0
+    outage_started_at = None
     last_progress_log = 0
     while True:
         if not handle['is_downloading']:
@@ -484,11 +490,14 @@ def download_torrent(torrent_file_path, save_path, handle):
 
         stats_response = get_download_stats(handle['id'])
         if not stats_response.get('success'):
-            # ~1 min de tolérance : qBittorrent peut être en cours de redémarrage (watchdog VPN)
+            # qBittorrent peut être injoignable un moment (reconnexion VPN, redémarrage, watchdog)
+            if outage_started_at is None:
+                outage_started_at = time.time()
             stats_fail_count += 1
             write_log(f"[DOWNLOAD_TORRENT] Erreur stats: {stats_response.get('error', 'Unknown error')} (tentative {stats_fail_count})", "WARNING")
-            if stats_fail_count <= 30:
-                time.sleep(2)
+            if time.time() - outage_started_at < QBT_OUTAGE_TOLERANCE:
+                time.sleep(QBT_RETRY_DELAY)
+                # Ré-ajout si qBittorrent a perdu le torrent (sans effet s'il l'a toujours)
                 retry = add_download(
                     download_id=handle['id'],
                     torrent_path=torrent_file_path,
@@ -496,11 +505,19 @@ def download_torrent(torrent_file_path, save_path, handle):
                 )
                 if retry.get('success'):
                     write_log(f"[DOWNLOAD_TORRENT] Download {handle['id']} ré-ajouté après coupure de l'API")
-                    continue
                 continue
-            write_log(f"[DOWNLOAD_TORRENT] Abandon après {stats_fail_count} échecs de stats pour {handle['id']}", "ERROR")
-            break
 
+            # Abandon du suivi seulement : le torrent reste dans qBittorrent, le .torrent et
+            # l'entrée en base sont conservés pour que le download soit repris au prochain démarrage
+            write_log(f"[DOWNLOAD_TORRENT] qBittorrent injoignable depuis {QBT_OUTAGE_TOLERANCE // 60} min, "
+                      f"suivi de {handle['id']} suspendu (repris au prochain démarrage)", "ERROR")
+            with downloads_lock:
+                downloads.pop(handle['id'], None)
+            handle['is_downloading'] = False
+            yield "data: error\n\n"
+            return
+
+        outage_started_at = None
         stats_fail_count = 0
         stats = stats_response['stats']
         progress = stats['progress']

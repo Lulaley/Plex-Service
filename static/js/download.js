@@ -217,7 +217,15 @@ document.addEventListener('DOMContentLoaded', function () {
         eventSource.onmessage = function (event) {
             var logMessage = event.data;
 
-            if (logMessage === 'done' || logMessage === 'cancelled' || logMessage === 'not_found') {
+            // Messages de fin envoyés par le serveur
+            var finalLabels = {
+                'done': 'Terminé !',
+                'cancelled': 'Annulé',
+                'not_found': 'Annulé',
+                'error': 'Erreur : qBittorrent injoignable ou torrent invalide',
+                'not enough space': 'Espace disque insuffisant'
+            };
+            if (logMessage in finalLabels) {
                 if (logMessage === 'done') {
                     progressBar.style.width = '100%';
                     progressText.textContent = '100%';
@@ -225,12 +233,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 speedInfo.textContent = '0 kB/s';
                 uploadSpeedInfo.textContent = '0 kB/s';
-                remainingTimeElem.textContent = logMessage === 'done' ? 'Terminé !' : 'Annulé';
+                remainingTimeElem.textContent = finalLabels[logMessage];
                 eventSource.close();
-                
+
+                // Laisser le temps de lire les messages d'erreur
+                var isFailure = logMessage === 'error' || logMessage === 'not enough space';
                 setTimeout(() => {
                     resetDownloadUI();
-                }, 2000);
+                }, isFailure ? 8000 : 2000);
                 return;
             }
 
