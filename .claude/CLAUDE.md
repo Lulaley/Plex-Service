@@ -10,9 +10,10 @@ Always interact with the user in French. Answer and expect answers in French.
 2. **Configuration**: Never hardcode credentials, URLs, or paths. Load settings through `ControleurConf` from `static/Conf/config.ini`.
 3. **Torrent client**: qBittorrent is the only backend, via `static/Controleur/qbittorrent_client.py`. libtorrent was removed. `.torrent` metadata is read by the bencode parser in `ControleurTorrent.read_torrent_metadata`.
 4. **Hybrid storage**: Downloads persist in JSON or SQLite depending on `[BDD] sql`. Production runs `sql = true`. Seeds are always SQLite. Download changes must keep both modes working through the mode-aware helpers in `ControleurTorrent.py` (`mark_download_cancelled`, `remove_download_from_persistence`). Never write `active_downloads.json` directly. See `BDD_HYBRIDE.md`.
-5. **Multi-worker safety**: The app runs under several Gunicorn workers. Never rely on in-process state for shared data. Use Redis, the DB, or the locked JSON files.
-6. **Security**: Keep CSRF, Talisman, rate limiting, and rights checks (`ControleurDroits`) on every new route.
-7. **Preserve structure**: Keep existing functions, docstrings, comments, and French naming conventions intact unless asked to refactor.
+5. **Multi-worker safety**: The app runs under 4 Gunicorn `gthread` workers with 8 threads each (`gunicorn.conf.py`). Never rely on in-process state for shared data. Use Redis, the DB, or the locked JSON files. Shared in-process state must be thread-safe.
+6. **Hot paths**: `write_log`, the download monitoring loop, and the seed stats thread run every second or so. Keep them cheap. No `inspect`, no full qBittorrent torrent list when a tag filter works, no per-item DB connections.
+7. **Security**: Keep CSRF, Talisman, rate limiting, and rights checks (`ControleurDroits`) on every new route.
+8. **Preserve structure**: Keep existing functions, docstrings, comments, and French naming conventions intact unless asked to refactor.
 
 ## Approach
 

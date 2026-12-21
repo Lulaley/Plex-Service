@@ -22,6 +22,13 @@ downloads_lock = threading.Lock()
 DOWNLOADS_PERSISTENCE_FILE = "/var/www/public/Plex-Service/tmp/active_downloads.json"
 DOWNLOADS_RESTORE_LOCK_FILE = "/var/www/public/Plex-Service/tmp/downloads_restore.lock"
 
+# Synchro JSON/SQL faite une seule fois par processus
+_mode_synced = False
+_mode_sync_lock = threading.Lock()
+
+# Fréquence des logs de progression dans la boucle de téléchargement (en secondes)
+PROGRESS_LOG_INTERVAL = 30
+
 def _bdecode(data, i=0):
     """Décode une valeur bencode à partir de l'index i. Retourne (valeur, index suivant)."""
     c = data[i:i + 1]
@@ -117,11 +124,21 @@ def extract_title_prefix(filename):
     # Si aucun motif n'est trouvé, retourner la chaîne entière
     return filename
 
+def _sync_mode_once():
+    """Lance sync_on_mode_change une seule fois par processus (le mode ne change qu'au redémarrage)."""
+    global _mode_synced
+    if _mode_synced:
+        return
+    with _mode_sync_lock:
+        if not _mode_synced:
+            sync_on_mode_change()
+            _mode_synced = True
+
 def load_persisted_downloads():
     """Charge les downloads persistés depuis JSON ou SQL selon la config."""
     # Synchroniser au premier appel si changement de mode
-    sync_on_mode_change()
-    
+    _sync_mode_once()
+
     # Mode SQL activé
     if use_sql_mode():
         write_log("Chargement downloads depuis SQLite")
@@ -440,6 +457,7 @@ def download_torrent(torrent_file_path, save_path, handle):
 
     # Boucle de monitoring via l'API
     stats_fail_count = 0
+    last_progress_log = 0
     while True:
         if not handle['is_downloading']:
             write_log("Téléchargement annulé localement.")
@@ -493,7 +511,11 @@ def download_torrent(torrent_file_path, save_path, handle):
 
         log_message = '%.2f%% complete (down: %.1f kB/s up: %.1f kB/s peers: %d)' % (
             progress, download_rate, upload_rate, peers)
-        write_log(log_message)
+        # Le client reçoit la progression chaque seconde, le fichier de log toutes les 30s seulement
+        now = time.time()
+        if now - last_progress_log >= PROGRESS_LOG_INTERVAL:
+            write_log(f"{torrent_name} : {log_message}")
+            last_progress_log = now
 
         handle['is_active'] = True
         handle['stats'] = {

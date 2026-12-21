@@ -1,8 +1,25 @@
-def update_seed_stats_in_db(seed_id, info):
-    """Met à jour les stats d'un seed dans SQLite à partir des infos API."""
+def update_seeds_stats_in_db(stats_by_seed):
+    """
+    Met à jour les stats de tous les seeds dans SQLite à partir des infos API.
+    Une seule connexion et une seule transaction pour l'ensemble des seeds.
+    """
+    if not stats_by_seed:
+        return True
+    now = datetime.now().isoformat()
+    rows = [
+        (
+            info.get('uploaded', 0),
+            info.get('upload_rate', 0),
+            info.get('peers', 0),
+            info.get('state', 'seeding'),
+            now,
+            seed_id
+        )
+        for seed_id, info in stats_by_seed.items()
+    ]
     try:
         with get_db() as db:
-            db.execute("""
+            db.executemany("""
                 UPDATE seeds SET
                     uploaded_size = ?,
                     upload_rate = ?,
@@ -10,18 +27,12 @@ def update_seed_stats_in_db(seed_id, info):
                     status = ?,
                     updated_at = ?
                 WHERE id = ?
-            """, (
-                info.get('uploaded', 0),
-                info.get('upload_rate', 0),
-                info.get('peers', 0),
-                info.get('state', 'seeding'),
-                datetime.now().isoformat(),
-                seed_id
-            ))
+            """, rows)
         return True
     except Exception as e:
-        write_log(f"Erreur update_seed_stats_in_db pour {seed_id}: {e}", "ERROR")
+        write_log(f"Erreur update_seeds_stats_in_db ({len(rows)} seeds): {e}", "ERROR")
         return False
+
 def delete_seed_from_db(seed_id):
     """Supprime un seed de la table seeds dans SQLite."""
     try:

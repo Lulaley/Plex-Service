@@ -1,6 +1,6 @@
 import logging
 import os
-from flask import session
+import sys
 from .ControleurConf import ControleurConf
 from logging.handlers import WatchedFileHandler
 
@@ -16,22 +16,36 @@ log_dir = os.path.dirname(log_file_path)
 if not os.path.exists(log_dir):
     os.makedirs(log_dir)
 
+LOG_LEVELS = {
+    'DEBUG': logging.DEBUG,
+    'INFO': logging.INFO,
+    'WARNING': logging.WARNING,
+    'ERROR': logging.ERROR,
+    'CRITICAL': logging.CRITICAL
+}
+LOG_LEVEL_LIMIT = LOG_LEVELS[log_level_limit]
+
+def _get_logger():
+    """Retourne le logger, configuré une seule fois par processus."""
+    logger = logging.getLogger("PlexServiceLogger")
+    if not logger.handlers:
+        logger.setLevel(LOG_LEVEL_LIMIT)
+        fh = WatchedFileHandler(log_file_path)
+        fh.setLevel(LOG_LEVEL_LIMIT)
+        formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
+        fh.setFormatter(formatter)
+        logger.addHandler(fh)
+    return logger
+
 def write_log(message, log_level=None, username=None):
-    import inspect
-    caller_function = inspect.stack()[1].function
+    level = LOG_LEVELS.get(log_level.upper(), logging.INFO) if log_level else logging.INFO
 
-    if log_level is None:
-        log_level = "INFO"
-    else:
-        log_level = log_level.upper()
+    # Message sous le niveau configuré : rien à faire, on évite tout le travail de formatage
+    if level < LOG_LEVEL_LIMIT:
+        return
 
-    log_levels = {
-        'DEBUG': logging.DEBUG,
-        'INFO': logging.INFO,
-        'WARNING': logging.WARNING,
-        'ERROR': logging.ERROR,
-        'CRITICAL': logging.CRITICAL
-    }
+    # Nom de la fonction appelante (sys._getframe est bien plus léger que inspect.stack)
+    caller_function = sys._getframe(1).f_code.co_name
 
     if username:
         message = f"{username} - {message}"
@@ -40,15 +54,7 @@ def write_log(message, log_level=None, username=None):
     message = f"[{caller_function}] {message}"
 
     try:
-        logger = logging.getLogger("PlexServiceLogger")
-        logger.setLevel(log_levels[log_level_limit])
-        if not logger.handlers:
-            fh = WatchedFileHandler(log_file_path)
-            fh.setLevel(log_levels[log_level_limit])
-            formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
-            fh.setFormatter(formatter)
-            logger.addHandler(fh)
-        logger.log(log_levels[log_level], message)
+        _get_logger().log(level, message)
     except Exception as e:
         print(f"Failed to write log: {e}")
         with open("/var/log/plex-service/error.log", "a") as error_log:

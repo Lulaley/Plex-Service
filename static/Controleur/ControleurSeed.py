@@ -6,16 +6,11 @@ from .ControleurLog import write_log
 from .ControleurConf import ControleurConf
 from static.Controleur.qbittorrent_client import add_seed, remove_seed
 
-def periodic_stats_update(interval=1):
-    while True:
-        try:
-            write_log("[PERIODIC] Tick: mise à jour des stats seeds", "DEBUG")
-            get_all_seeds()  # Met à jour la BDD avec les stats de l'API
-        except Exception as e:
-            write_log(f"[PERIODIC] Erreur update stats seeds: {e}", "WARNING")
-        time.sleep(interval)
+# Rafraîchissement des stats seeds (secondes) et resynchro avec qBittorrent (~5 min)
+STATS_UPDATE_INTERVAL = 5
+SEEDS_SYNC_INTERVAL = 300
 
-def start_periodic_stats_update_with_lock(interval=1):
+def start_periodic_stats_update_with_lock(interval=STATS_UPDATE_INTERVAL):
     lockfile = '/tmp/plex_service_stats_update.lock'
     try:
         lock_fd = open(lockfile, 'w')
@@ -24,13 +19,14 @@ def start_periodic_stats_update_with_lock(interval=1):
             write_log('[PERIODIC] Ce worker lance la mise à jour périodique des stats.', 'INFO')
             def periodic_stats_update():
                 tick = 0
+                sync_every = max(1, SEEDS_SYNC_INTERVAL // interval)
                 while True:
                     try:
                         write_log("[PERIODIC] Tick: mise à jour des stats seeds", "DEBUG")
                         get_all_seeds()
                         # Toutes les ~5 min (jamais au tout premier tick, pour laisser le restore_seeds initial se terminer) :
                         # réattache les seeds si qBittorrent a redémarré seul (ex: watchdog VPN)
-                        if tick > 0 and tick % 300 == 0:
+                        if tick > 0 and tick % sync_every == 0:
                             sync_seeds_with_api()
                     except Exception as e:
                         write_log(f"[PERIODIC] Erreur update stats seeds: {e}", "WARNING")
@@ -196,15 +192,12 @@ def stop_seed(seed_id):
 def get_all_seeds():
     """Retourne la liste de tous les seeds actifs depuis qBittorrent (source de vérité)."""
     from static.Controleur.qbittorrent_client import get_stats
-    from static.Controleur.ControleurDatabase import update_seed_stats_in_db
+    from static.Controleur.ControleurDatabase import update_seeds_stats_in_db
     stats_api = get_stats()
+    # Met à jour la BDD avec les stats reçues, en une seule transaction
+    update_seeds_stats_in_db(stats_api)
     seeds_list = []
     for seed_id, info in stats_api.items():
-        # Met à jour la BDD avec les stats reçues
-        try:
-            update_seed_stats_in_db(seed_id, info)
-        except Exception as e:
-            write_log(f"Erreur update_seed_stats_in_db pour {seed_id}: {e}", "WARNING")
         seeds_list.append({
             'id': seed_id,
             'name': info.get('name', 'Unknown'),
@@ -253,7 +246,7 @@ def restore_seeds():
                 write_log(f"Erreur lors de la fermeture du fichier de verrouillage: {e}", "WARNING")
 
 # Lancer la mise à jour périodique une fois toutes les fonctions du module définies (évite le NameError sur get_all_seeds)
-start_periodic_stats_update_with_lock(1)
+start_periodic_stats_update_with_lock()
 
 # Note : la synchronisation initiale des seeds est déjà assurée par restore_seeds_on_startup()
 # (app.py), qui est protégée par verrou (un seul worker). Un appel non protégé ici dupliquerait

@@ -18,8 +18,10 @@ SEEDING_STATES = {'uploading', 'stalledUP', 'forcedUP'}
 _http = requests.Session()
 
 
-def _torrents():
-    resp = _http.get(f'{API_URL}/api/v2/torrents/info', timeout=10)
+def _torrents(tag=None):
+    # Le filtre tag est appliqué par qBittorrent : évite de rapatrier tous les torrents
+    params = {'tag': tag} if tag else None
+    resp = _http.get(f'{API_URL}/api/v2/torrents/info', params=params, timeout=10)
     resp.raise_for_status()
     return resp.json()
 
@@ -33,7 +35,8 @@ def _tag_value(torrent, prefix):
 
 
 def _find(tag):
-    return next((t for t in _torrents() if tag in _tags(t)), None)
+    # Double vérification côté site, au cas où le filtre serait ignoré
+    return next((t for t in _torrents(tag) if tag in _tags(t)), None)
 
 
 def _add(tag, torrent_path, save_path, category, extra_tags=(), skip_checking=False):
