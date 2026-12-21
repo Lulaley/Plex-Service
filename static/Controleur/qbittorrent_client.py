@@ -137,8 +137,16 @@ def get_stats():
         return {}
 
 
-def add_download(download_id, torrent_path, save_path, resume_data=None):
-    # resume_data ignoré : qBittorrent gère lui-même la reprise
+def is_alive():
+    """Retourne True si l'API Web de qBittorrent répond."""
+    try:
+        return _http.get(f'{API_URL}/api/v2/app/version', timeout=5).status_code == 200
+    except Exception:
+        return False
+
+
+def add_download(download_id, torrent_path, save_path):
+    # qBittorrent gère lui-même la reprise
     try:
         return _add(DOWNLOAD_TAG + download_id, torrent_path, save_path, 'plex-download')
     except Exception as e:

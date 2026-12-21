@@ -1,0 +1,18 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Donnees runtime (torrents uploades, resume_data, locks)
+tmp/
+
+# Sauvegardes manuelles
+*.backup
+
+# Graphe graphify (regenerable, local a la machine)
+graphify-out/
+
+# Claude Code: reglages locaux uniquement, CLAUDE.md reste versionne
+.claude/settings.local.json

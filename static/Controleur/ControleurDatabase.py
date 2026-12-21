@@ -32,26 +32,7 @@ def delete_seed_from_db(seed_id):
     except Exception as e:
         write_log(f"Erreur suppression seed SQL: {e}", "ERROR")
         return False
-def deduplicate_seeds_in_db():
-    """Supprime les doublons dans la table seeds (garde le plus récent par data_path)."""
-    try:
-        with get_db() as db:
-            # Supprime tous les seeds qui ne sont pas le plus récent pour chaque data_path
-            db.execute("""
-                DELETE FROM seeds
-                WHERE id NOT IN (
-                    SELECT id FROM (
-                        SELECT id, data_path, MAX(updated_at) OVER (PARTITION BY data_path) as max_updated
-                        FROM seeds
-                    )
-                    WHERE updated_at = max_updated
-                )
-            """)
-        write_log("Déduplication des seeds terminée (un seul par data_path, le plus récent gardé)")
-        return True
-    except Exception as e:
-        write_log(f"Erreur déduplication seeds: {e}", "ERROR")
-        return False
+
 def get_all_seeds_from_sql():
     """Retourne la liste de tous les seeds (actifs ou non) depuis SQLite, formatée pour l'interface."""
     try:
@@ -350,52 +331,15 @@ def migrate_json_to_sql_seeds():
         return False
 
 
-def migrate_sql_to_json_seeds():
-    """Migre les seeds depuis SQLite vers JSON"""
-    try:
-        seeds_data = {}
-        
-        with get_db() as db:
-            cursor = db.execute("""
-                SELECT * FROM seeds 
-                WHERE status = 'seeding'
-            """)
-            
-            for row in cursor.fetchall():
-                seeds_data[row['id']] = {
-                    'id': row['id'],
-                    'name': row['torrent_name'],
-                    'torrent_path': row['torrent_path'],
-                    'data_path': row['data_path'],
-                    'username': row['username'],
-                    'is_active': row['status'] == 'seeding',
-                    'uploaded_size': row['uploaded_size'],
-                    'upload_rate': row['upload_rate'],
-                    'peers': row['peers']
-                }
-        
-        os.makedirs(os.path.dirname(SEEDS_JSON_PATH), exist_ok=True)
-        with open(SEEDS_JSON_PATH, 'w') as f:
-            json.dump(seeds_data, f, indent=4)
-        
-        write_log(f"Migration SQL→JSON: {len(seeds_data)} seeds exportés")
-        return True
-        
-    except Exception as e:
-        write_log(f"Erreur migration SQL→JSON seeds: {e}", "ERROR")
-        return False
-
-
 def sync_on_mode_change():
     """
     Synchronise automatiquement les données lors du changement de mode.
     Détecte quelle version est la plus récente et migre vers le nouveau mode.
     """
     sql_mode = use_sql_mode()
-    
-    # Initialiser la BDD si mode SQL
-    if sql_mode:
-        init_database()
+
+    # Toujours initialiser la BDD : les seeds sont stockés en SQLite quel que soit le mode
+    init_database()
     
     # Vérifier les timestamps pour downloads
     json_time = get_json_last_modified(DOWNLOADS_JSON_PATH)
@@ -412,20 +356,13 @@ def sync_on_mode_change():
         write_log("SQL downloads plus récent, migration SQL→JSON")
         migrate_sql_to_json_downloads()
     
-    # Vérifier les timestamps pour seeds
+    # Seeds : toujours en SQLite. Un ancien active_seeds.json plus récent est importé une fois.
     json_time = get_json_last_modified(SEEDS_JSON_PATH)
     sql_time = get_sql_last_modified('seeds')
-    
-    write_log(f"Sync seeds: JSON={json_time}, SQL={sql_time}, Mode={'SQL' if sql_mode else 'JSON'}")
-    
-    if sql_mode and json_time > sql_time and json_time > 0:
-        # Mode SQL activé, mais JSON plus récent → migrer JSON vers SQL
-        write_log("JSON seeds plus récent, migration JSON→SQL")
+
+    if json_time > sql_time and json_time > 0:
+        write_log("Ancien JSON seeds plus récent, migration JSON→SQL")
         migrate_json_to_sql_seeds()
-    elif not sql_mode and sql_time > json_time and sql_time > 0:
-        # Mode JSON activé, mais SQL plus récent → migrer SQL vers JSON
-        write_log("SQL seeds plus récent, migration SQL→JSON")
-        migrate_sql_to_json_seeds()
 
 
 # ========== FONCTIONS D'ACCÈS SQL ==========
@@ -440,29 +377,58 @@ def delete_download_from_db(download_id):
         write_log(f"Erreur suppression download SQL: {e}", "ERROR")
         return False
 
+def cancel_download_in_db(download_id):
+    """Marque un téléchargement comme annulé. Retourne True si le download existait."""
+    try:
+        with get_db() as db:
+            cursor = db.execute(
+                "UPDATE downloads SET status = 'cancelled', updated_at = ? WHERE id = ?",
+                (datetime.now().isoformat(), download_id)
+            )
+            return cursor.rowcount > 0
+    except Exception as e:
+        write_log(f"Erreur annulation download SQL: {e}", "ERROR")
+        return False
+
 def save_download_to_db(download_id, handle):
     """Sauvegarde un download dans SQLite"""
     try:
         with get_db() as db:
             stats = handle.get('stats', {})
             
-            # Statut robuste : 'downloading' tant que progress < 100, 'completed' sinon
+            # Statut : 'completed' à 100%, 'cancelled' si annulé, 'downloading' sinon
             progress = stats.get('progress', 0)
-            is_downloading = stats.get('is_downloading', False)
-            if progress >= 100 and not is_downloading:
+            if progress >= 100:
                 status = 'completed'
+            elif handle.get('is_active', True) is False:
+                status = 'cancelled'
             else:
                 status = 'downloading'
+            # Upsert : une annulation posée par un autre worker n'est jamais écrasée
             db.execute("""
-                INSERT OR REPLACE INTO downloads 
+                INSERT INTO downloads
                 (id, torrent_name, torrent_path, save_path, username, status,
                  progress, total_size, downloaded_size, upload_rate, download_rate,
                  peers, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    torrent_name = excluded.torrent_name,
+                    torrent_path = excluded.torrent_path,
+                    save_path = excluded.save_path,
+                    username = excluded.username,
+                    status = CASE WHEN downloads.status = 'cancelled' THEN 'cancelled' ELSE excluded.status END,
+                    progress = excluded.progress,
+                    total_size = excluded.total_size,
+                    downloaded_size = excluded.downloaded_size,
+                    upload_rate = excluded.upload_rate,
+                    download_rate = excluded.download_rate,
+                    peers = excluded.peers,
+                    updated_at = excluded.updated_at
             """, (
                 download_id,
                 handle.get('name', 'Unknown'),
-                handle.get('torrent_file_path', ''),
+                # save_persisted_downloads envoie 'torrent_path', le handle brut 'torrent_file_path'
+                handle.get('torrent_path') or handle.get('torrent_file_path', ''),
                 handle.get('save_path', ''),
                 handle.get('username', 'unknown'),
                 status,
@@ -486,10 +452,10 @@ def load_downloads_from_db():
         downloads = {}
         with get_db() as db:
             cursor = db.execute("""
-                SELECT * FROM downloads 
-                WHERE status IN ('downloading', 'seeding')
+                SELECT * FROM downloads
+                WHERE status IN ('downloading', 'seeding', 'cancelled')
             """)
-            
+
             for row in cursor.fetchall():
                 downloads[row['id']] = {
                     'id': row['id'],
@@ -497,7 +463,8 @@ def load_downloads_from_db():
                     'torrent_path': row['torrent_path'],
                     'save_path': row['save_path'],
                     'username': row['username'],
-                    'is_active': True,
+                    # 'cancelled' = annulation demandée, le worker qui gère le download la verra
+                    'is_active': row['status'] != 'cancelled',
                     'stats': {
                         'progress': row['progress'],
                         'total_size': row['total_size'],

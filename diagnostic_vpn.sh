@@ -1,7 +1,11 @@
 #!/bin/bash
 
+# Nom du service systemd qBittorrent (surchargeable : QBT_SERVICE=xxx ./diagnostic_vpn.sh)
+QBT_SERVICE="${QBT_SERVICE:-qbittorrent}"
+QBT_API="http://127.0.0.1:8091"
+
 echo "========================================="
-echo "DIAGNOSTIC VPN/LIBTORRENT"
+echo "DIAGNOSTIC VPN/QBITTORRENT"
 echo "========================================="
 echo ""
 
@@ -29,14 +33,17 @@ echo "3. Interface VPN (10.2.0.2) :"
 ip addr show | grep "10.2.0.2" || echo "   ❌ Interface 10.2.0.2 introuvable !"
 echo ""
 
-# 4. Vérifier la connexion du service libtorrent
-echo "4. Service libtorrent actif :"
-systemctl status libtorrent_service | grep -E "Active:|Main PID:"
+# 4. Vérifier le service qBittorrent et son API Web
+echo "4. Service $QBT_SERVICE actif :"
+systemctl status "$QBT_SERVICE" | grep -E "Active:|Main PID:"
+echo -n "   API Web ($QBT_API) : version "
+curl -s -m 5 "$QBT_API/api/v2/app/version" || echo "❌ API injoignable"
+echo ""
 echo ""
 
 # 5. Vérifier le port d'écoute du service
-echo "5. Ports ouverts par libtorrent :"
-lsof -i -P -n | grep "libtorrent\|python" | grep "LISTEN"
+echo "5. Ports ouverts par qBittorrent :"
+lsof -i -P -n | grep "qbittorr" | grep "LISTEN"
 echo ""
 
 # 6. Test de connectivité externe (vérifier si le port est accessible de l'extérieur)
@@ -55,8 +62,8 @@ ip route | grep "10.2.0"
 echo ""
 
 # 8. Logs récents du service
-echo "8. Derniers logs libtorrent_service :"
-journalctl -u libtorrent_service -n 20 --no-pager
+echo "8. Derniers logs $QBT_SERVICE :"
+journalctl -u "$QBT_SERVICE" -n 20 --no-pager
 echo ""
 
 echo "========================================="

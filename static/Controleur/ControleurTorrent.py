@@ -2,9 +2,9 @@ from .ControleurLog import write_log
 from .ControleurConf import ControleurConf
 from .ControleurTMDB import ControleurTMDB
 from .ControleurDatabase import (
-    use_sql_mode, save_download_to_db, load_downloads_from_db, sync_on_mode_change
+    use_sql_mode, save_download_to_db, load_downloads_from_db, sync_on_mode_change,
+    delete_download_from_db, cancel_download_in_db
 )
-import libtorrent as lt
 from .qbittorrent_client import add_download, remove_download, get_download_stats
 import time
 import re
@@ -22,18 +22,75 @@ downloads_lock = threading.Lock()
 DOWNLOADS_PERSISTENCE_FILE = "/var/www/public/Plex-Service/tmp/active_downloads.json"
 DOWNLOADS_RESTORE_LOCK_FILE = "/var/www/public/Plex-Service/tmp/downloads_restore.lock"
 
-def is_movie_or_series(torrent_info):
+def _bdecode(data, i=0):
+    """Décode une valeur bencode à partir de l'index i. Retourne (valeur, index suivant)."""
+    c = data[i:i + 1]
+    if c == b'i':
+        end = data.index(b'e', i)
+        return int(data[i + 1:end]), end + 1
+    if c == b'l':
+        i += 1
+        items = []
+        while data[i:i + 1] != b'e':
+            value, i = _bdecode(data, i)
+            items.append(value)
+        return items, i + 1
+    if c == b'd':
+        i += 1
+        result = {}
+        while data[i:i + 1] != b'e':
+            key, i = _bdecode(data, i)
+            result[key], i = _bdecode(data, i)
+        return result, i + 1
+    if c.isdigit():
+        colon = data.index(b':', i)
+        start = colon + 1
+        end = start + int(data[i:colon])
+        return data[start:end], end
+    raise ValueError("Fichier .torrent invalide (bencode)")
+
+def read_torrent_metadata(torrent_file_path):
+    """
+    Lit le nom et la liste des fichiers d'un .torrent, sans client torrent.
+    Les chemins sont préfixés par le nom du torrent pour les torrents multi-fichiers.
+    """
+    with open(torrent_file_path, 'rb') as f:
+        meta, _ = _bdecode(f.read())
+    info = meta[b'info']
+
+    def to_str(raw):
+        return raw.decode('utf-8', errors='replace')
+
+    name = to_str(info.get(b'name.utf-8', info[b'name']))
+    files = []
+    if b'files' in info:
+        # Torrent v1 multi-fichiers
+        for entry in info[b'files']:
+            parts = entry.get(b'path.utf-8', entry[b'path'])
+            files.append('/'.join([name] + [to_str(p) for p in parts]))
+    elif b'file tree' in info:
+        # Torrent v2 : arbre de fichiers, une feuille porte la clé vide
+        def walk(tree, parts):
+            for key, sub in tree.items():
+                if key == b'':
+                    files.append('/'.join(parts))
+                else:
+                    walk(sub, parts + [to_str(key)])
+        walk(info[b'file tree'], [name])
+    else:
+        # Torrent v1 mono-fichier
+        files.append(name)
+    return name, files
+
+def is_movie_or_series(file_paths):
     """
     Détermine si le contenu du torrent est un film ou une série.
     """
-    files = torrent_info.files()
-    num_files = files.num_files()
     movie_extensions = ['.mp4', '.mkv', '.avi']
     episode_pattern = re.compile(r'(S\D{2}E\d{5})|(Episode\s\d+)', re.IGNORECASE)
     series_pattern = re.compile(r'(S\d{2})|(Season\s\d+)|(Integral)', re.IGNORECASE)
 
-    for i in range(num_files):
-        file_path = files.file_path(i)
+    for file_path in file_paths:
         if any(ext in file_path for ext in movie_extensions):
             if episode_pattern.search(file_path):
                 return 'episode'
@@ -94,6 +151,7 @@ def save_persisted_downloads():
                     'name': download_data.get('name', 'Unknown'),
                     'save_path': download_data.get('save_path', ''),
                     'torrent_path': download_data.get('torrent_file_path', ''),
+                    'username': download_data.get('username', 'unknown'),
                     'is_active': download_data.get('is_active', True),
                     'started_at': download_data.get('started_at', time.time()),
                     'stats': download_data.get('stats', {'progress': 0, 'download_rate': 0, 'upload_rate': 0, 'peers': 0, 'state': 'downloading'})
@@ -119,8 +177,40 @@ def save_persisted_downloads():
     except Exception as e:
         write_log(f"Erreur lors de la sauvegarde des downloads: {str(e)}", "ERROR")
 
+def mark_download_cancelled(download_id):
+    """
+    Marque un download comme annulé dans la persistance (JSON ou SQL selon la config).
+    Le worker qui gère ce download voit is_active=False et l'arrête.
+    Retourne True si le download existait.
+    """
+    if use_sql_mode():
+        return cancel_download_in_db(download_id)
+    try:
+        if not os.path.exists(DOWNLOADS_PERSISTENCE_FILE):
+            return False
+        with open(DOWNLOADS_PERSISTENCE_FILE, 'r+') as f:
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX)  # Verrou exclusif
+            try:
+                content = f.read()
+                persisted = json.loads(content) if content.strip() else {}
+                if download_id not in persisted:
+                    return False
+                persisted[download_id]['is_active'] = False
+                f.seek(0)
+                f.truncate()
+                json.dump(persisted, f, indent=4)
+                return True
+            finally:
+                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+    except Exception as e:
+        write_log(f"Erreur lors de l'annulation du download {download_id}: {str(e)}", "ERROR")
+        return False
+
 def remove_download_from_persistence(download_id):
-    """Retire un download spécifique du fichier de persistance avec verrouillage."""
+    """Retire un download spécifique de la persistance (JSON ou SQL selon la config)."""
+    if use_sql_mode():
+        delete_download_from_db(download_id)
+        return
     try:
         os.makedirs(os.path.dirname(DOWNLOADS_PERSISTENCE_FILE), exist_ok=True)
         with open(DOWNLOADS_PERSISTENCE_FILE, 'r+' if os.path.exists(DOWNLOADS_PERSISTENCE_FILE) else 'w') as f:
@@ -210,71 +300,43 @@ def get_directory_size_gb(directory):
             total_size += os.path.getsize(fp)
     return total_size / (1024 ** 3)
 
-def save_download_resume_data(download_id, handle):
-    """Sauvegarde les resume_data d'un téléchargement pour reprise sans re-checking."""
-    # Version simplifiée - l'API write_resume_data_buf ne fonctionne pas correctement
-    # On se contente de sauvegarder l'info hash qui sera utilisé pour reprendre
-    try:
-        resume_dir = '/var/www/public/Plex-Service/tmp/resume_data'
-        os.makedirs(resume_dir, exist_ok=True)
-        
-        resume_file = os.path.join(resume_dir, f'{download_id}.resume')
-        
-        # Créer simplement un marqueur pour indiquer que ce download existait
-        # Les resume_data de libtorrent seront gérés automatiquement via fastresume
-        with open(resume_file, 'w') as f:
-            f.write(f"{download_id}\n")
-        
-        write_log(f"Marqueur de reprise créé pour download {download_id}")
-            
-    except Exception as e:
-        write_log(f"Erreur création marqueur resume pour {download_id}: {str(e)}", "WARNING")
-
 def stop_download(handle):
+    """
+    Demande l'annulation d'un téléchargement géré par ce worker.
+    La boucle de download_torrent voit le flag et retire le torrent de qBittorrent.
+    """
     write_log("Appel de la fonction stop_download")
     write_log(f"handle: {handle}")
     if handle['is_downloading']:
-        write_log("Téléchargement en cours détecté")
-        if handle['handle']:
-            handle['handle'].pause()
-            handle['handle'].clear_error()
-            handle['is_downloading'] = False
-            handle['is_active'] = False
-            write_log("Téléchargement annulé par l'utilisateur.")
-            
-            # Supprimer les fichiers téléchargés (optionnel, décommenter si souhaité)
-            for file_path in handle['downloaded_files']:
-                if os.path.exists(file_path):
-                    # os.remove(file_path)
-                    write_log(f"[TEST] Fichier téléchargé qui aurait été supprimé : {file_path}")
+        handle['is_downloading'] = False
+        handle['is_active'] = False
+        write_log("Téléchargement annulé par l'utilisateur.")
 
-            # Supprimer le fichier .torrent
-            if handle['torrent_file_path'] and os.path.exists(handle['torrent_file_path']):
-                try:
-                    os.remove(handle['torrent_file_path'])
-                    write_log(f"Fichier .torrent supprimé : {handle['torrent_file_path']}")
-                except Exception as e:
-                    write_log(f"Erreur suppression .torrent : {e}", "WARNING")
+        # Supprimer le fichier .torrent (qBittorrent en garde sa propre copie)
+        if handle['torrent_file_path'] and os.path.exists(handle['torrent_file_path']):
+            try:
+                os.remove(handle['torrent_file_path'])
+                write_log(f"Fichier .torrent supprimé : {handle['torrent_file_path']}")
+            except Exception as e:
+                write_log(f"Erreur suppression .torrent : {e}", "WARNING")
 
-            # Réinitialiser la liste des fichiers téléchargés
-            handle['downloaded_files'] = []
-
-            return True
+        handle['downloaded_files'] = []
+        return True
     return False
 
 def download_torrent(torrent_file_path, save_path, handle):
     """
-    Télécharge un torrent via l'API libtorrent (VPN, sécurisé)
+    Télécharge un torrent via l'API qBittorrent (VPN, sécurisé)
     """
     try:
         write_log(f"[DOWNLOAD_TORRENT] Début avec chemin: {torrent_file_path}")
         conf = ControleurConf()
-        
-        # Charger les infos du torrent en local pour la validation
+
+        # Charger les infos du torrent en local pour choisir le dossier de destination
         write_log(f"[DOWNLOAD_TORRENT] Chargement du fichier .torrent pour {torrent_file_path}")
-        info = lt.torrent_info(torrent_file_path)
-        write_log(f"[DOWNLOAD_TORRENT] Torrent info chargé: {info.name()}")
-        content_type = is_movie_or_series(info)
+        torrent_name, torrent_files = read_torrent_metadata(torrent_file_path)
+        write_log(f"[DOWNLOAD_TORRENT] Torrent info chargé: {torrent_name}")
+        content_type = is_movie_or_series(torrent_files)
     except Exception as e:
         write_log(f"[DOWNLOAD_TORRENT] ERREUR CRITIQUE lors du chargement du torrent: {str(e)}", "ERROR")
         import traceback
@@ -288,8 +350,8 @@ def download_torrent(torrent_file_path, save_path, handle):
         save_path = conf.get_config('DLT', 'series')
         write_log("Le contenu du torrent est identifié comme une série")
         search = ControleurTMDB()
-        write_log(f"Recherche de la série {info.name()} dans la base de données TMDB")
-        search_name = extract_title_prefix(info.name())
+        write_log(f"Recherche de la série {torrent_name} dans la base de données TMDB")
+        search_name = extract_title_prefix(torrent_name)
         search_name = search_name.replace('.', ' ')
         write_log(f"Nom de la série extrait: {search_name}")
         try:
@@ -300,7 +362,7 @@ def download_torrent(torrent_file_path, save_path, handle):
         except (ValueError, KeyError, IndexError) as e:
             write_log(f"Impossible de trouver la série sur TMDB: {str(e)}", "WARNING")
             write_log(f"Utilisation du nom du torrent comme nom de dossier", "WARNING")
-            name = extract_title_prefix(info.name())
+            name = extract_title_prefix(torrent_name)
             name = name.replace(' ', '.')
     else:
         save_path = conf.get_config('DLT', 'movies')
@@ -351,22 +413,11 @@ def download_torrent(torrent_file_path, save_path, handle):
         save_path = ensure_directory_exists(save_path, name)
         write_log(f"Chemin de sauvegarde: {save_path}")
     
-    # Démarrer le téléchargement via l'API libtorrent (VPN)
-    resume_file = os.path.join('/var/www/public/Plex-Service/tmp/resume_data', f'{handle["id"]}.resume')
-    resume_data_hex = None
-    if os.path.exists(resume_file):
-        try:
-            with open(resume_file, 'rb') as f:
-                resume_data_hex = f.read().hex()
-            write_log(f"Resume data chargé pour {handle['id']}, reprise sans re-checking")
-        except Exception as e:
-            write_log(f"Erreur lors du chargement des resume_data: {str(e)}", "WARNING")
-
+    # Démarrer le téléchargement via l'API qBittorrent (VPN)
     response = add_download(
         download_id=handle['id'],
         torrent_path=torrent_file_path,
-        save_path=save_path,
-        resume_data=resume_data_hex
+        save_path=save_path
     )
 
     if not response.get('success'):
@@ -379,13 +430,13 @@ def download_torrent(torrent_file_path, save_path, handle):
     handle['torrent_file_path'] = torrent_file_path
     handle['downloaded_files'] = []
     handle['started_at'] = time.time()
-    handle['name'] = info.name()
+    handle['name'] = torrent_name
 
     with downloads_lock:
         downloads[handle['id']] = handle
 
     save_persisted_downloads()
-    write_log(f"Téléchargement de {info.name()} démarré via API (VPN)")
+    write_log(f"Téléchargement de {torrent_name} démarré via API (VPN)")
 
     # Boucle de monitoring via l'API
     stats_fail_count = 0
@@ -423,8 +474,7 @@ def download_torrent(torrent_file_path, save_path, handle):
                 retry = add_download(
                     download_id=handle['id'],
                     torrent_path=torrent_file_path,
-                    save_path=save_path,
-                    resume_data=resume_data_hex
+                    save_path=save_path
                 )
                 if retry.get('success'):
                     write_log(f"[DOWNLOAD_TORRENT] Download {handle['id']} ré-ajouté après coupure de l'API")
@@ -458,13 +508,13 @@ def download_torrent(torrent_file_path, save_path, handle):
         sys.stdout.flush()
 
         if is_seeding:
-            write_log(f"Téléchargement de {info.name()} terminé (seeding)")
+            write_log(f"Téléchargement de {torrent_name} terminé (seeding)")
             break
 
         time.sleep(1)
 
     # Nettoyage
-    write_log(f"Téléchargement de {info.name()} Fini")
+    write_log(f"Téléchargement de {torrent_name} Fini")
     remove_download(handle['id'])
 
     with downloads_lock:
@@ -476,18 +526,7 @@ def download_torrent(torrent_file_path, save_path, handle):
     if 'stats' in handle:
         handle['stats']['state'] = 'completed'
     save_persisted_downloads()
-
-    from .ControleurDatabase import use_sql_mode, delete_download_from_db
-    if use_sql_mode():
-        delete_download_from_db(handle['id'])
-
     remove_download_from_persistence(handle['id'])
-
-    if os.path.exists(resume_file):
-        try:
-            os.remove(resume_file)
-        except Exception as e:
-            write_log(f"Erreur suppression resume_data: {str(e)}", "WARNING")
 
     yield "data: done\n\n"
     sys.stdout.flush()

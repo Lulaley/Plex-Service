@@ -3,10 +3,10 @@ from static.Controleur.ControleurDroits import superadmin_required
 from flask import Blueprint, render_template, request, session, jsonify, redirect, url_for, flash
 from static.Controleur.ControleurLog import write_log
 from static.Controleur.ControleurSeed import (
-    start_seed, stop_seed, get_all_seeds, get_seed_stats,
+    start_seed, stop_seed,
     get_all_media_paths, find_torrent_file, restore_seeds
 )
-from static.Controleur.ControleurDatabase import use_sql_mode, get_all_seeds_from_sql
+from static.Controleur.ControleurDatabase import get_all_seeds_from_sql
 from static.Controleur.ControleurSecurity import sanitize_filename, validate_path
 import threading
 import uuid
@@ -40,12 +40,9 @@ def seed_page():
     write_log(f"Affichage de la page de seeding pour l'utilisateur: {username}")
     session['from_index'] = False
     
-    # Récupérer la liste des seeds (SQL ou JSON)
-    if use_sql_mode():
-        active_seeds = get_all_seeds_from_sql()
-    else:
-        active_seeds = get_all_seeds()
-    
+    # Seeds stockés en SQLite (stats tenues à jour par la synchro périodique qBittorrent)
+    active_seeds = get_all_seeds_from_sql()
+
     return render_template('seed.html', active_seeds=active_seeds)
 
 @seed_bp.route('/get_media_list', methods=['GET'])
@@ -120,6 +117,8 @@ def stop_seed_route():
         return jsonify({'success': False, 'message': str(e)}), 500
 
 @seed_bp.route('/get_seeds_stats', methods=['GET'])
+@login_required
+@superadmin_required
 def get_seeds_stats():
     # --- Début cache mémoire 1s ---
     import time
@@ -129,10 +128,7 @@ def get_seeds_stats():
     if now - get_seeds_stats._cache['ts'] < 1 and get_seeds_stats._cache['data'] is not None:
         return get_seeds_stats._cache['data']
     try:
-        if use_sql_mode():
-            seeds = get_all_seeds_from_sql()
-        else:
-            seeds = get_all_seeds()
+        seeds = get_all_seeds_from_sql()
         resp = jsonify({'success': True, 'seeds': seeds})
         get_seeds_stats._cache = {'ts': now, 'data': resp}
         return resp
@@ -141,6 +137,8 @@ def get_seeds_stats():
         return jsonify({'success': False, 'message': str(e)}), 500
 
 @seed_bp.route('/upload_torrent_for_seed', methods=['POST'])
+@login_required
+@superadmin_required
 def upload_torrent():
     username = session.get('username')
     write_log(f"Upload de fichier .torrent pour seed par {username}")

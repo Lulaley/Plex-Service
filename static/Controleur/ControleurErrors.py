@@ -60,6 +60,12 @@ def register_error_handlers(app):
     @app.errorhandler(Exception)
     def handle_exception(e):
         """Handler global pour toutes les exceptions non gérées."""
+        # Les erreurs HTTP (400 CSRF, 405, 429 rate limit...) gardent leur vrai code
+        from werkzeug.exceptions import HTTPException
+        if isinstance(e, HTTPException):
+            write_log(f"Erreur HTTP {e.code}: {e.name}", "WARNING")
+            return e
+
         # Log détaillé serveur
         error_msg = f"Exception non gérée: {str(e)}\n{traceback.format_exc()}"
         write_log(error_msg, "ERROR")
@@ -88,7 +94,14 @@ def register_error_handlers(app):
     @app.errorhandler(403)
     def handle_403(e):
         """Handler pour les erreurs 403 Forbidden."""
-        write_log(f"Erreur 403: Accès refusé", "WARNING")
+        from flask import request, render_template
+        write_log(f"Erreur 403: Accès refusé - URL: {request.url}", "WARNING")
+
+        # Navigation navigateur (Accept: text/html) → page HTML
+        # fetch/AJAX (Accept: */* ou JSON) → JSON pour les scripts
+        wants_html = request.accept_mimetypes.best_match(['application/json', 'text/html']) == 'text/html'
+        if wants_html and not request.is_json and request.headers.get('X-Requested-With') != 'XMLHttpRequest':
+            return render_template('403.html'), 403
         return jsonify({'error': 'Accès refusé'}), 403
     
     @app.errorhandler(500)

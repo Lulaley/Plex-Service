@@ -10,12 +10,14 @@ sql = false  # true pour SQLite, false pour JSON
 db_path = /var/www/public/Plex-Service/data/plex_service.db
 ```
 
+> Le mode hybride ne concerne que les **téléchargements**. Les **seeds** sont toujours stockés en SQLite, quel que soit `sql`. Un ancien `active_seeds.json` plus récent que la base est importé une fois au démarrage.
+
 ---
 
 ## 🎯 Fonctionnement
 
 ### **Mode actuel : JSON (défaut)**
-- Stockage dans `/tmp/active_downloads.json` et `/tmp/active_seeds.json`
+- Stockage des téléchargements dans `/tmp/active_downloads.json`
 - Utilise `fcntl` pour verrouillage multi-worker
 - Comportement actuel préservé
 
@@ -68,7 +70,7 @@ CREATE TABLE downloads (
     torrent_path TEXT,
     save_path TEXT,
     username TEXT,
-    status TEXT,  -- 'downloading', 'seeding', 'completed', 'stopped'
+    status TEXT,  -- 'downloading', 'seeding', 'completed', 'cancelled' (annulation demandée, vue par le worker qui gère le download)
     progress REAL,
     total_size INTEGER,
     downloaded_size INTEGER,

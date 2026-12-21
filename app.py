@@ -1,5 +1,3 @@
-from flask import render_template
-
 from flask_login import LoginManager, login_user, login_required, logout_user, current_user
 from static.Controleur.ControleurUser import User
 import os
@@ -45,11 +43,6 @@ app.config['SESSION_PERMANENT'] = True  # Marquer sessions comme permanentes
 app.config['SESSION_COOKIE_SECURE'] = True  # HTTPS uniquement (mettre False en dev local)
 app.config['SESSION_COOKIE_HTTPONLY'] = True  # Pas accessible en JavaScript
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'  # Protection CSRF supplémentaire
-
-# Gestion de l’erreur 403 Forbidden
-@app.errorhandler(403)
-def forbidden(e):
-    return render_template('403.html'), 403
 
 # Flask-Login setup
 login_manager = LoginManager()
@@ -198,12 +191,8 @@ restore_downloads_on_startup()
 def cleanup():
     """Fonction de nettoyage appelée lors de l'arrêt du service"""
     from static.Controleur.ControleurLog import write_log
-    from static.Controleur.ControleurLibtorrent import cleanup_session
     write_log("Arrêt du service Plex-Service - Nettoyage en cours...")
-    
-    # Nettoyer la session libtorrent
-    cleanup_session()
-    
+
     # Arrêter tous les téléchargements en cours
     try:
         from static.Controleur.ControleurTorrent import downloads, downloads_lock

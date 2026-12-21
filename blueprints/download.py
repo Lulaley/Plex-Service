@@ -178,15 +178,25 @@ def background_download(torrent_file_path, save_path, handle, username):
         handle['finished_at'] = time.time()
 
 @download_bp.route('/start_download')
+@login_required
+@superadmin_required
 def start_download_route():
     try:
         username = session.get('username')
         torrent_file_path = request.args.get('torrent_file_path')
         save_path = request.args.get('save_path')
         download_id = request.args.get('download_id')  # Récupérer l'ID depuis l'URL
-        
+
         write_log(f"[START_DOWNLOAD] Route appelée - username: {username}, download_id: {download_id}, torrent_path: {torrent_file_path}")
-        
+
+        # Le .torrent doit venir de /upload, donc se trouver dans tmp/
+        tmp_dir = "/var/www/public/Plex-Service/tmp/"
+        if (not torrent_file_path or not torrent_file_path.endswith('.torrent')
+                or not validate_path(torrent_file_path, [tmp_dir])
+                or not os.path.isfile(torrent_file_path)):
+            write_log(f"[START_DOWNLOAD] Chemin de torrent refusé: {torrent_file_path}", "ERROR")
+            return jsonify({'success': False, 'message': 'Fichier torrent invalide'}), 400
+
         if not download_id:
             download_id = str(uuid.uuid4())  # Générer un ID si manquant
         
@@ -250,8 +260,10 @@ def start_download_route():
         return jsonify({'success': False, 'message': str(e)}), 500
 
 @download_bp.route('/stop_download', methods=['POST'])
+@login_required
+@superadmin_required
 def stop_download_route():
-    from static.Controleur.ControleurTorrent import load_persisted_downloads, save_persisted_downloads
+    from static.Controleur.ControleurTorrent import mark_download_cancelled
     write_log("Requête d'annulation de téléchargement reçue")
     data = request.get_json()
     download_id = data.get('download_id')  # Récupérer l'identifiant du téléchargement
@@ -273,29 +285,18 @@ def stop_download_route():
             write_log("Erreur lors de l'annulation du téléchargement")
             return jsonify(success=False)
     
-    # Si pas trouvé dans ce worker, marquer comme annulé dans le fichier de persistance
-    write_log(f"Download non trouvé dans ce worker, marquage dans le fichier de persistance")
-    try:
-        persisted_downloads = load_persisted_downloads()
-        if download_id in persisted_downloads:
-            persisted_downloads[download_id]['is_active'] = False
-            # Sauvegarder manuellement dans le fichier
-            import json
-            import os
-            DOWNLOADS_PERSISTENCE_FILE = "/var/www/public/Plex-Service/tmp/active_downloads.json"
-            os.makedirs(os.path.dirname(DOWNLOADS_PERSISTENCE_FILE), exist_ok=True)
-            with open(DOWNLOADS_PERSISTENCE_FILE, 'w') as f:
-                json.dump(persisted_downloads, f, indent=4)
-            write_log(f"Download {download_id} marqué comme inactif dans la persistance")
-            return jsonify(success=True)
-        else:
-            write_log(f"Aucun téléchargement trouvé pour l'identifiant {download_id}")
-            return jsonify(success=False, message="Téléchargement introuvable")
-    except Exception as e:
-        write_log(f"Erreur lors de la mise à jour de la persistance: {str(e)}", "ERROR")
-        return jsonify(success=False, message=str(e))
+    # Si pas trouvé dans ce worker, marquer comme annulé dans la persistance (JSON ou SQL)
+    # Le worker qui gère le download verra l'annulation à son prochain tour de boucle
+    write_log(f"Download non trouvé dans ce worker, marquage dans la persistance")
+    if mark_download_cancelled(download_id):
+        write_log(f"Download {download_id} marqué comme annulé dans la persistance")
+        return jsonify(success=True)
+    write_log(f"Aucun téléchargement trouvé pour l'identifiant {download_id}")
+    return jsonify(success=False, message="Téléchargement introuvable")
 
 @download_bp.route('/stream_download/<download_id>')
+@login_required
+@superadmin_required
 def stream_download(download_id):
     """Stream les mises à jour d'un téléchargement existant."""
     write_log(f"Client se connecte au stream du download {download_id}")
@@ -359,6 +360,8 @@ def stream_download(download_id):
     return Response(generate(), mimetype='text/event-stream')
 
 @download_bp.route('/get_downloads', methods=['GET'])
+@login_required
+@superadmin_required
 def get_downloads():
     """Retourne la liste de tous les downloads actifs."""
     try:
@@ -383,10 +386,8 @@ def restore_downloads_on_startup():
         write_log("Vérification des téléchargements interrompus au démarrage (verrou acquis)")
         
         try:
-            from static.Controleur.ControleurTorrent import load_persisted_downloads
-            import json
-            DOWNLOADS_PERSISTENCE_FILE = "/var/www/public/Plex-Service/tmp/active_downloads.json"
-            
+            from static.Controleur.ControleurTorrent import load_persisted_downloads, remove_download_from_persistence
+
             persisted = load_persisted_downloads()
             
             if not persisted:
@@ -406,22 +407,14 @@ def restore_downloads_on_startup():
                 
                 if progress >= 100:
                     write_log(f"Download {download_id} déjà terminé (100%), nettoyage")
-                    persisted[download_id]['is_active'] = False
-                    with open(DOWNLOADS_PERSISTENCE_FILE, 'w') as f:
-                        json.dump(persisted, f, indent=4)
+                    remove_download_from_persistence(download_id)
                     continue
-                
-                # Si inactif mais pas terminé, vérifier si on peut le reprendre
+
+                # Inactif mais pas terminé : annulé par l'utilisateur, on ne relance pas
                 if not download_info.get('is_active', True):
-                    write_log(f"Download {download_id} marqué comme inactif mais incomplet ({progress:.1f}%)")
-                    # Vérifier si resume_data existe
-                    resume_file = f"/var/www/public/Plex-Service/tmp/resume_data/{download_id}.resume"
-                    if os.path.exists(resume_file):
-                        write_log(f"Resume data trouvé pour {download_id}, tentative de relance")
-                        # Continuer pour relancer
-                    else:
-                        write_log(f"Pas de resume_data pour {download_id}, ignoré", "WARNING")
-                        continue
+                    write_log(f"Download {download_id} annulé ({progress:.1f}%), nettoyage")
+                    remove_download_from_persistence(download_id)
+                    continue
                 
                 # Récupérer les informations
                 torrent_path = download_info.get('torrent_path', '')

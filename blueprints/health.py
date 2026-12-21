@@ -59,19 +59,14 @@ def healthcheck():
         health_status['status'] = 'degraded'
         write_log(f"Healthcheck disk fail: {e}", "WARNING")
     
-    # 4. Vérifier libtorrent session
-    try:
-        from static.Controleur.ControleurLibtorrent import get_session
-        session = get_session()
-        if session:
-            health_status['checks']['libtorrent'] = 'ok'
-        else:
-            health_status['checks']['libtorrent'] = 'fail'
-            health_status['status'] = 'degraded'
-    except Exception as e:
-        health_status['checks']['libtorrent'] = 'fail'
+    # 4. Vérifier l'API qBittorrent
+    from static.Controleur.qbittorrent_client import is_alive
+    if is_alive():
+        health_status['checks']['qbittorrent'] = 'ok'
+    else:
+        health_status['checks']['qbittorrent'] = 'fail'
         health_status['status'] = 'degraded'
-        write_log(f"Healthcheck libtorrent fail: {e}", "WARNING")
+        write_log("Healthcheck qBittorrent fail: API injoignable", "WARNING")
     
     # Déterminer le code de statut HTTP
     if health_status['status'] == 'healthy':

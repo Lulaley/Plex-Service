@@ -32,44 +32,16 @@ def validate_path(path, allowed_base_paths):
         True si le chemin est valide, False sinon
     """
     try:
-        # Résoudre le chemin absolu
-        abs_path = os.path.abspath(path)
-        
+        # Résoudre le chemin absolu (liens symboliques compris)
+        abs_path = os.path.realpath(path)
+
         # Vérifier qu'il est dans un des répertoires autorisés
+        # commonpath compare dossier par dossier : /tmpX n'est pas dans /tmp
         for base_path in allowed_base_paths:
-            abs_base = os.path.abspath(base_path)
-            if abs_path.startswith(abs_base):
+            abs_base = os.path.realpath(base_path)
+            if os.path.commonpath([abs_path, abs_base]) == abs_base:
                 return True
         
         return False
     except Exception:
         return False
-
-def secure_join(base_path, *paths):
-    """
-    Joint des chemins de manière sécurisée en empêchant la traversée de répertoire.
-    
-    Args:
-        base_path: Le répertoire de base
-        *paths: Les sous-chemins à joindre
-    
-    Returns:
-        Le chemin joint sécurisé ou None si invalide
-    """
-    try:
-        # Nettoyer chaque composant
-        clean_paths = [sanitize_filename(p) for p in paths]
-        
-        # Construire le chemin
-        full_path = os.path.join(base_path, *clean_paths)
-        
-        # Vérifier qu'on reste dans le répertoire de base
-        abs_full = os.path.abspath(full_path)
-        abs_base = os.path.abspath(base_path)
-        
-        if abs_full.startswith(abs_base):
-            return abs_full
-        
-        return None
-    except Exception:
-        return None
