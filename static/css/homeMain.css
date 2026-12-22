@@ -17,12 +17,10 @@ body, html {
 }
 
 .welcome-card {
-    background: var(--surface);
     border-radius: clamp(15px, calc(0.768rem + 0.753vw), 20px);
     padding: clamp(15px, calc(0.09rem + 3.765vw), 40px) clamp(12px, calc(-0.199rem + 4.217vw), 40px);
     margin-bottom: 30px;
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
-    border: 1px solid rgba(255, 153, 0, 0.3);
     animation: fadeInUp 0.6s ease;
 }
 
@@ -96,11 +94,9 @@ body, html {
 }
 
 .dev-card {
-    background: var(--surface);
     border-radius: clamp(15px, calc(0.768rem + 0.753vw), 20px);
     padding: clamp(30px, calc(1.536rem + 1.506vw), 40px) clamp(20px, calc(0.572rem + 3.012vw), 40px);
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
-    border: 1px solid rgba(255, 153, 0, 0.3);
     animation: fadeInUp 0.6s ease 0.2s both;
     text-align: center;
 }

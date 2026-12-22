@@ -18,14 +18,14 @@
 <body>
     {% include 'navbar.html' %}
 
-    <div class="download-wrapper">
-        <div class="download-header">
+    <div class="download-wrapper page">
+        <div class="download-header page-header">
             <h1>📥 Gestionnaire de Téléchargements</h1>
             <p class="subtitle">Gérez vos téléchargements torrents</p>
         </div>
 
         <!-- Zone d'upload -->
-        <div class="upload-card">
+        <div class="upload-card card">
             <form id="torrent-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                 <div class="upload-zone" id="upload-zone">

@@ -2,35 +2,10 @@
 
 .users-wrapper {
     max-width: 1400px;
-    margin: 80px auto 40px;
-    padding: clamp(8px, calc(0.093rem + 1.807vw), 20px);
-    animation: fadeInUp 0.6s ease;
-    box-sizing: border-box;
-}
-
-.users-header {
-    text-align: center;
-    margin-bottom: 40px;
-}
-
-.users-header h1 {
-    font-size: clamp(1.5em, calc(0.958rem + 2.41vw), 2.5em);
-    margin: 0 0 10px 0;
-    color: var(--accent);
-}
-
-.subtitle {
-    color: #94a3b8;
-    font-size: 1.1em;
-    margin: 0;
 }
 
 .users-table-card {
-    background: var(--surface);
-    border-radius: 16px;
     padding: 0;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-    border: 1px solid rgba(255, 153, 0, 0.3);
     overflow: hidden;
 }
 

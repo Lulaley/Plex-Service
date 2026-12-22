@@ -6,39 +6,21 @@ body {
 
 .download-wrapper {
     max-width: 900px;
-    margin: 80px auto 40px;
-    padding: clamp(8px, calc(0.093rem + 1.807vw), 20px);
-    animation: fadeInUp 0.6s ease;
-}
-
-.download-header {
-    text-align: center;
-    margin-bottom: 40px;
 }
 
 .download-header h1 {
-    font-size: clamp(1.5em, calc(0.958rem + 2.41vw), 2.5em);
-    margin: 0 0 10px 0;
     background: linear-gradient(135deg, var(--accent) 0%, #ff6b00 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
 }
 
-.subtitle {
-    color: #94a3b8;
-    font-size: 1.1em;
-    margin: 0;
-}
-
 /* Upload Card */
 .upload-card {
-    background: var(--surface);
     border-radius: 20px;
     padding: 30px;
     margin-bottom: 30px;
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
-    border: 1px solid rgba(255, 153, 0, 0.3);
 }
 
 .upload-zone {

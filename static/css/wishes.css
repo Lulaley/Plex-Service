@@ -2,27 +2,6 @@
 
 .wishes-wrapper {
     max-width: 1400px;
-    margin: 80px auto 40px;
-    padding: clamp(8px, calc(0.093rem + 1.807vw), 20px);
-    animation: fadeInUp 0.6s ease;
-    box-sizing: border-box;
-}
-
-.wishes-header {
-    text-align: center;
-    margin-bottom: 40px;
-}
-
-.wishes-header h1 {
-    font-size: clamp(1.5em, calc(0.958rem + 2.41vw), 2.5em);
-    margin: 0 0 10px 0;
-    color: var(--accent);
-}
-
-.subtitle {
-    color: #94a3b8;
-    font-size: 1.1em;
-    margin: 0;
 }
 
 .wishes-section {
@@ -163,13 +142,7 @@
 }
 
 .empty-state {
-    text-align: center;
     padding: 60px 20px;
-    color: #94a3b8;
-    font-size: 1.1em;
-    background: rgba(255, 255, 255, 0.05);
-    border-radius: 12px;
-    border: 2px dashed rgba(255, 255, 255, 0.1);
 }
 
 .empty-state p {

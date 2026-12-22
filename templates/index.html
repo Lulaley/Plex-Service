@@ -23,7 +23,7 @@
             <button class="btn-secondary" id="creer">✨ Créer un compte</button>
         </div>
         
-        <div id="login-form" class="form-card" style="display: none;">
+        <div id="login-form" class="form-card card" style="display: none;">
             <h2>Connexion</h2>
             <form action="/index" method="post" autocomplete="on">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
@@ -53,7 +53,7 @@
             {% endwith %}
         </div>
         
-        <div id="create-form" class="form-card">
+        <div id="create-form" class="form-card card">
             <h2>Créer un compte</h2>
             <form action="/register" method="post" autocomplete="on">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>

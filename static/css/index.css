@@ -92,11 +92,9 @@ body {
 }
 
 .form-card {
-    background: var(--surface);
     border-radius: clamp(15px, calc(0.768rem + 0.753vw), 20px);
     padding: clamp(20px, calc(0.572rem + 3.012vw), 40px) clamp(15px, calc(0.09rem + 3.765vw), 40px);
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
-    border: 1px solid rgba(255, 153, 0, 0.3);
     opacity: 0;
     transition: opacity 0.5s ease-in-out;
 }

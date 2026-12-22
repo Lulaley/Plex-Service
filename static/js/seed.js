@@ -175,7 +175,7 @@ document.addEventListener('DOMContentLoaded', function () {
         seedsCountElem.textContent = seeds.length;
 
         if (seeds.length === 0) {
-            seedsContainer.innerHTML = '<p class="no-seeds">Aucun seed actif pour le moment</p>';
+            seedsContainer.innerHTML = '<p class="empty-state">Aucun seed actif pour le moment</p>';
             return;
         }
 

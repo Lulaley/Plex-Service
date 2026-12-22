@@ -3,36 +3,11 @@
 .search-wrapper,
 .container {
     max-width: 1400px;
-    margin: 80px auto 40px;
-    padding: clamp(8px, calc(0.093rem + 1.807vw), 20px);
-    animation: fadeInUp 0.6s ease;
-    box-sizing: border-box;
-}
-
-.search-header {
-    text-align: center;
-    margin-bottom: 40px;
-}
-
-.search-header h1 {
-    font-size: 2.5em;
-    margin: 0 0 10px 0;
-    color: var(--accent);
-}
-
-.subtitle {
-    color: #94a3b8;
-    font-size: 1.1em;
-    margin: 0;
 }
 
 .search-card {
-    background: var(--surface);
-    border-radius: 16px;
     padding: clamp(15px, calc(0.429rem + 2.259vw), 30px) clamp(12px, calc(0.14rem + 2.711vw), 30px);
     margin-bottom: 30px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-    border: 1px solid rgba(255, 153, 0, 0.3);
     transition: all 0.3s ease;
     width: 100%;
     box-sizing: border-box;
