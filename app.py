@@ -44,6 +44,11 @@ app.config['SESSION_COOKIE_SECURE'] = True  # HTTPS uniquement (mettre False en 
 app.config['SESSION_COOKIE_HTTPONLY'] = True  # Pas accessible en JavaScript
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'  # Protection CSRF supplémentaire
 
+# Recharger un template modifié sur disque sans redémarrer les workers Gunicorn.
+# Sans cela, après un git pull, chaque worker garde sa copie en mémoire et les pages
+# varient selon le worker qui répond. Coût : une lecture de date de fichier par rendu.
+app.config['TEMPLATES_AUTO_RELOAD'] = True
+
 # Flask-Login setup
 login_manager = LoginManager()
 login_manager.init_app(app)
