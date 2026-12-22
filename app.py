@@ -130,6 +130,19 @@ def add_cache_headers(response):
         response.headers['Expires'] = '0'
     return response
 
+@app.url_defaults
+def ajouter_version_static(endpoint, values):
+    """Ajoute ?v=<mtime> aux URLs statiques pour invalider le cache navigateur à chaque déploiement.
+
+    Les assets sont servis avec un cache d'un an (immutable) : sans changement d'URL,
+    les navigateurs garderaient l'ancienne version des CSS et JS après un git pull.
+    """
+    if endpoint == 'static' and 'filename' in values:
+        try:
+            values['v'] = int(os.stat(os.path.join(app.static_folder, values['filename'])).st_mtime)
+        except OSError:
+            pass
+
 # Protection CSRF
 csrf = CSRFProtect(app)
 
