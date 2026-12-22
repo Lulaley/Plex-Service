@@ -1,35 +1,15 @@
+/* Socle dans base.css */
 body {
-    background-color: #313B45;
-    color: white;
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     display: flex;
     justify-content: center;
     align-items: center;
-    min-height: 100vh;
-    margin: 0;
     flex-direction: column;
     padding: 20px;
-    box-sizing: border-box;
-    overflow-x: hidden;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    -webkit-tap-highlight-color: transparent;
 }
 
 .login-container {
     max-width: 450px;
     animation: fadeInUp 0.6s ease;
-}
-
-@keyframes fadeInUp {
-    from {
-        opacity: 0;
-        transform: translateY(30px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
 }
 
 .plex-logo {
@@ -75,7 +55,7 @@ body {
 }
 
 .btn-primary {
-    background: linear-gradient(135deg, #ff9900 0%, #ff7700 100%);
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 100%);
     color: white;
     box-shadow: 0 6px 20px rgba(255, 153, 0, 0.4);
 }
@@ -105,13 +85,13 @@ body {
 }
 
 .btn-secondary.active {
-    background: linear-gradient(135deg, #ff9900 0%, #ff7700 100%);
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 100%);
     border: none;
     box-shadow: 0 6px 20px rgba(255, 153, 0, 0.4);
 }
 
 .form-card {
-    background: rgba(44, 62, 80, 0.95);
+    background: var(--surface);
     border-radius: 20px;
     padding: 40px;
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
@@ -121,7 +101,7 @@ body {
 }
 
 .form-card h2 {
-    color: #ff9900;
+    color: var(--accent);
     font-size: 1.8em;
     margin: 0 0 25px 0;
     text-align: center;
@@ -152,7 +132,7 @@ input[type="text"]:focus,
 input[type="password"]:focus,
 input[type="email"]:focus {
     outline: none;
-    border-color: #ff9900;
+    border-color: var(--accent);
     box-shadow: 0 0 0 3px rgba(255, 153, 0, 0.2);
     background-color: rgba(30, 40, 50, 0.95);
 }
@@ -166,7 +146,7 @@ input[type="email"]:focus {
 }
 
 .btn-submit {
-    background: linear-gradient(135deg, #ff9900 0%, #ff7700 100%);
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 100%);
     color: white;
     border: none;
     padding: 14px 32px;
@@ -179,7 +159,7 @@ input[type="email"]:focus {
 }
 
 .btn-submit:hover {
-    background: linear-gradient(135deg, #ff7700 0%, #ff5500 100%);
+    background: linear-gradient(135deg, var(--accent-hover) 0%, #ff5500 100%);
     transform: translateY(-2px);
     box-shadow: 0 6px 20px rgba(255, 153, 0, 0.5);
 }

@@ -27,11 +27,24 @@ document.addEventListener('click', function(event) {
     }
 });
 
+// Navigation : chaque élément porteur de data-href mène à sa page (remplace les onclick inline)
+document.querySelectorAll('.navbar [data-href]').forEach(element => {
+    element.addEventListener('click', function() {
+        closeMenuOnClick();
+        window.location.href = this.dataset.href;
+    });
+});
+
+document.querySelector('.navbar .hamburger').addEventListener('click', toggleMenu);
+
 function checkNewUsers() {
+    const userButton = document.getElementById('user-button');
+    // Le bouton Utilisateurs n'existe que pour les SuperAdmin
+    if (!userButton) return;
+
     fetch('/check_new_users')
         .then(response => response.json())
         .then(data => {
-            const userButton = document.getElementById('user-button');
             if (data.new_users_count > 0) {
                 userButton.setAttribute('data-count', data.new_users_count);
             } else {

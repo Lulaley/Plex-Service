@@ -7,7 +7,9 @@
     <meta name="theme-color" content="#313B45">
     <title>Liste des utilisateurs</title>
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='images/plex-icon.png') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/users.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/navbar.css') }}">
 </head>
 <body>
 
@@ -49,18 +51,18 @@
                             <td data-label="Actions">
                                 <div class="action-buttons">
                                     {% if not user.rightsAgreement %}
-                                    <button class="btn btn-validate" onclick="validateUser('{{ user.uid }}')">✓ Valider</button>
+                                    <button class="btn btn-validate" data-action="validate" data-uid="{{ user.uid }}">✓ Valider</button>
                                     {% endif %}
                                     {% if session.rights_agreement == 'PlexService::SuperAdmin' %}
                                         {% if user.rightsAgreement != 'PlexService::SuperAdmin' %}
-                                        <button class="btn btn-delete" onclick="deleteUser('{{ user.uid }}')">🗑 Supprimer</button>
+                                        <button class="btn btn-delete" data-action="delete" data-uid="{{ user.uid }}">🗑 Supprimer</button>
                                         {% endif %}
                                         {% if user.rightsAgreement != 'PlexService::Admin' and user.rightsAgreement != 'PlexService::SuperAdmin' %}
-                                        <button class="btn btn-admin" onclick="makeAdmin('{{ user.uid }}')">⭐ Admin</button>
+                                        <button class="btn btn-admin" data-action="admin" data-uid="{{ user.uid }}">⭐ Admin</button>
                                         {% endif %}
                                     {% elif session.rights_agreement == 'PlexService::Admin' %}
                                         {% if user.rightsAgreement == 'PlexService::User' %}
-                                        <button class="btn btn-delete" onclick="deleteUser('{{ user.uid }}')">🗑 Supprimer</button>
+                                        <button class="btn btn-delete" data-action="delete" data-uid="{{ user.uid }}">🗑 Supprimer</button>
                                         {% endif %}
                                     {% endif %}
                                 </div>

@@ -63,3 +63,17 @@ function makeAdmin(username) {
     })
     .catch(error => console.error('Erreur:', error));
 }
+
+// Délégation : un seul écouteur pour tous les boutons d'action (remplace les onclick inline)
+const USER_ACTIONS = {
+    validate: validateUser,
+    delete: deleteUser,
+    admin: makeAdmin
+};
+
+document.addEventListener('click', function(event) {
+    const button = event.target.closest('button[data-action][data-uid]');
+    if (!button) return;
+    const action = USER_ACTIONS[button.dataset.action];
+    if (action) action(button.dataset.uid);
+});

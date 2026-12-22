@@ -1,15 +1,4 @@
-body {
-    background-color: #313B45;
-    color: white;
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    margin: 0;
-    padding: 0;
-    min-height: 100vh;
-    overflow-x: hidden;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    -webkit-tap-highlight-color: transparent;
-}
+/* Styles de body : voir base.css */
 
 .users-wrapper {
     max-width: 1400px;
@@ -17,17 +6,6 @@ body {
     padding: 20px;
     animation: fadeInUp 0.6s ease;
     box-sizing: border-box;
-}
-
-@keyframes fadeInUp {
-    from {
-        opacity: 0;
-        transform: translateY(30px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
 }
 
 .users-header {
@@ -38,7 +16,7 @@ body {
 .users-header h1 {
     font-size: 2.5em;
     margin: 0 0 10px 0;
-    color: #ff9900;
+    color: var(--accent);
 }
 
 .subtitle {
@@ -48,7 +26,7 @@ body {
 }
 
 .users-table-card {
-    background: rgba(44, 62, 80, 0.95);
+    background: var(--surface);
     border-radius: 16px;
     padding: 0;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
@@ -68,7 +46,7 @@ body {
 }
 
 .users-table thead {
-    background: linear-gradient(135deg, #ff9900 0%, #ff7700 100%);
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 100%);
     color: white;
 }
 
@@ -178,12 +156,12 @@ body {
 }
 
 .btn-admin {
-    background-color: #ff9900;
+    background-color: var(--accent);
     color: white;
 }
 
 .btn-admin:hover {
-    background-color: #ff7700;
+    background-color: var(--accent-hover);
     transform: translateY(-2px);
     box-shadow: 0 4px 12px rgba(255, 153, 0, 0.3);
 }
@@ -310,7 +288,7 @@ body {
         font-weight: 600;
         display: block;
         margin-bottom: 5px;
-        color: #ff9900;
+        color: var(--accent);
         font-size: 0.85em;
     }
 

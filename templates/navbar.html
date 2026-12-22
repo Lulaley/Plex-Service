@@ -1,24 +1,23 @@
-<link rel="stylesheet" href="{{ url_for('static', filename='css/navbar.css') }}">
 
 <div class="navbar {% if session.get('from_index') %}blur-background fade-in{% endif %}">
     <div class="menu">
         <div class="left-buttons">
-            <img src="{{ url_for('static', filename='images/plex-fleche.png') }}" alt="Plex Logo" onclick="closeMenuOnClick(); window.location.href='{{ url_for('home.home')}}'">
-            <button onclick="closeMenuOnClick(); window.location.href='{{ url_for('search.search_page') }}'">Recherche</button>
-            <button onclick="closeMenuOnClick(); window.location.href='{{ url_for('wishes.manage_wishes') }}'">Demandes</button>
+            <img src="{{ url_for('static', filename='images/plex-fleche.png') }}" alt="Plex Logo" data-href="{{ url_for('home.home') }}">
+            <button data-href="{{ url_for('search.search_page') }}">Recherche</button>
+            <button data-href="{{ url_for('wishes.manage_wishes') }}">Demandes</button>
         </div>
         <div class="right-buttons">
             {% if session.rights_agreement in ['PlexService::SuperAdmin', 'PlexService::Admin'] %}
-            <button onclick="closeMenuOnClick(); window.location.href='{{ url_for('download.download_page') }}'">Téléchargement</button>
+            <button data-href="{{ url_for('download.download_page') }}">Téléchargement</button>
             {% endif %}
             {% if session.rights_agreement == 'PlexService::SuperAdmin' %}
-            <button onclick="closeMenuOnClick(); window.location.href='{{ url_for('seed.seed_page') }}'">Seed</button>
-            <button class="notification-bubble" id="user-button" onclick="closeMenuOnClick(); window.location.href='{{ url_for('admin.manage_users') }}'">Utilisateurs</button>
+            <button data-href="{{ url_for('seed.seed_page') }}">Seed</button>
+            <button class="notification-bubble" id="user-button" data-href="{{ url_for('admin.manage_users') }}">Utilisateurs</button>
             {% endif %}
             <button class="username">{{ session.username }}</button>
-            <button onclick="closeMenuOnClick(); window.location.href='{{ url_for('auth.logout') }}'">Déconnexion</button>
+            <button data-href="{{ url_for('auth.logout') }}">Déconnexion</button>
         </div>
-        <div class="hamburger" onclick="toggleMenu()">☰</div>
+        <div class="hamburger">☰</div>
     </div>
 </div>
 

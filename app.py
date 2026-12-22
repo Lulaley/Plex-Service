@@ -136,15 +136,15 @@ csrf = CSRFProtect(app)
 # Headers de sécurité HTTP
 csp = {
     'default-src': "'self'",
-    'script-src': ["'self'", "'unsafe-inline'"],  # Nécessaire pour onclick inline
-    'style-src': ["'self'", "'unsafe-inline'"],
+    'script-src': "'self'",  # Aucun script ni handler inline : tout passe par static/js
+    'style-src': ["'self'", "'unsafe-inline'"],  # Attributs style="" encore présents dans les templates
     'img-src': ["'self'", 'data:', 'https:'],
     'font-src': ["'self'", 'data:'],
 }
 Talisman(app, 
     force_https=True,  # À mettre True en production avec HTTPS
     content_security_policy=csp,
-    content_security_policy_nonce_in=[]  # Désactiver les nonces pour permettre onclick
+    content_security_policy_nonce_in=[]  # Pas de nonce : aucun script inline à autoriser
 )
 
 # Enregistrer les blueprints

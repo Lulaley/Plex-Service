@@ -7,18 +7,7 @@ body, html {
     min-height: 100vh;
     overflow-y: auto !important;
 }
-body {
-    background-color: #313B45;
-    color: white;
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    margin: 0;
-    padding: 0;
-    min-height: 100vh;
-    overflow-x: hidden;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    -webkit-tap-highlight-color: transparent;
-}
+/* Styles de body : voir base.css */
 
 .home-wrapper {
     max-width: 1200px;
@@ -28,24 +17,13 @@ body {
 }
 
 .welcome-card {
-    background: rgba(44, 62, 80, 0.95);
+    background: var(--surface);
     border-radius: 20px;
     padding: 40px;
     margin-bottom: 30px;
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
     border: 1px solid rgba(255, 153, 0, 0.3);
     animation: fadeInUp 0.6s ease;
-}
-
-@keyframes fadeInUp {
-    from {
-        opacity: 0;
-        transform: translateY(30px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
 }
 
 .welcome-header {
@@ -56,7 +34,7 @@ body {
 }
 
 .welcome-header h1 {
-    color: #ff9900;
+    color: var(--accent);
     font-size: 2.5em;
     margin: 0;
 }
@@ -106,19 +84,19 @@ body {
 }
 
 .info-text a {
-    color: #ff9900;
+    color: var(--accent);
     text-decoration: none;
     font-weight: 600;
     transition: color 0.3s ease;
 }
 
 .info-text a:hover {
-    color: #ff7700;
+    color: var(--accent-hover);
     text-decoration: underline;
 }
 
 .dev-card {
-    background: rgba(44, 62, 80, 0.95);
+    background: var(--surface);
     border-radius: 20px;
     padding: 40px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
@@ -149,7 +127,7 @@ body {
 }
 
 .dev-card h2 {
-    color: #ff9900;
+    color: var(--accent);
     font-size: 2em;
     margin: 0;
 }
@@ -169,7 +147,7 @@ body {
 .dev-animation .dot {
     width: 12px;
     height: 12px;
-    background: #ff9900;
+    background: var(--accent);
     border-radius: 50%;
     animation: dotPulse 1.4s ease-in-out infinite;
 }

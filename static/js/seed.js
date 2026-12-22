@@ -252,40 +252,53 @@ document.addEventListener('DOMContentLoaded', function () {
         const progress = seed.stats.progress ? seed.stats.progress.toFixed(1) : '0.0';
         const state = seed.stats.state || seed.state || 'unknown';
 
+        // Squelette statique : aucune donnée serveur n'est interprétée comme HTML
         card.innerHTML = `
-            <div class="seed-header">
-                <h3 class="seed-name">${seed.name}</h3>
-                <button class="btn-stop" onclick="stopSeed('${seed.id}')">Arrêter</button>
-            </div>
+            <div class="seed-card-header">
+                <h3 class="seed-name"></h3>
+                <button class="btn-stop">Arrêter</button>
             </div>
             <div class="seed-info">
-                <p><strong>Chemin:</strong> ${seed.data_path}</p>
-                <p><strong>Statut:</strong> <span class="status-badge ${seed.is_active ? 'active' : 'inactive'}">${seed.is_active ? 'Actif' : 'Inactif'}</span></p>
-                <p><strong>État:</strong> <span class="state-badge">${state}</span></p>
+                <p><strong>Chemin:</strong> <span class="seed-path"></span></p>
+                <p><strong>Statut:</strong> <span class="status-badge"></span></p>
+                <p><strong>État:</strong> <span class="state-badge"></span></p>
             </div>
             <div class="seed-stats">
                 <div class="stat-item">
                     <span class="stat-label">Vitesse d'upload</span>
-                    <span class="stat-value">${uploadRate}</span>
+                    <span class="stat-value"></span>
                 </div>
                 <div class="stat-item">
                     <span class="stat-label">Total uploadé</span>
-                    <span class="stat-value">${uploaded}</span>
+                    <span class="stat-value"></span>
                 </div>
                 <div class="stat-item">
                     <span class="stat-label">Peers connectés</span>
-                    <span class="stat-value">${peers}</span>
+                    <span class="stat-value"></span>
                 </div>
                 <div class="stat-item">
                     <span class="stat-label">Seeds</span>
-                    <span class="stat-value">${seedsCount}</span>
+                    <span class="stat-value"></span>
                 </div>
                 <div class="stat-item">
                     <span class="stat-label">Progression</span>
-                    <span class="stat-value">${progress}%</span>
+                    <span class="stat-value"></span>
                 </div>
             </div>
         `;
+
+        // Remplissage via textContent (échappement automatique)
+        card.querySelector('.seed-name').textContent = seed.name;
+        card.querySelector('.seed-path').textContent = seed.data_path;
+        const statusBadge = card.querySelector('.status-badge');
+        statusBadge.classList.add(seed.is_active ? 'active' : 'inactive');
+        statusBadge.textContent = seed.is_active ? 'Actif' : 'Inactif';
+        card.querySelector('.state-badge').textContent = state;
+        const statValues = card.querySelectorAll('.stat-value');
+        [uploadRate, uploaded, peers, seedsCount, `${progress}%`].forEach((valeur, i) => {
+            statValues[i].textContent = valeur;
+        });
+        card.querySelector('.btn-stop').addEventListener('click', () => stopSeed(seed.id));
 
         return card;
     }

@@ -9,7 +9,9 @@
     <meta name="theme-color" content="#313B45">
     <title>Mes Demandes - Plex Service</title>
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='images/plex-icon.png') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/wishes.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/navbar.css') }}">
 </head>
 
 <body>
@@ -26,7 +28,7 @@
             <h2>🕒 Demandes en attente</h2>
             <div class="wishes-grid">
                 {% for wish in wishes if wish.status == 'pending' %}
-                <div class="wish-card pending" onmouseenter="showDetails(this)" onmouseleave="hideDetails(this)" onclick="validateWish(this)" data-id="{{ wish.wishId }}" data-status="{{ wish.status }}">
+                <div class="wish-card pending" data-id="{{ wish.wishId }}" data-status="{{ wish.status }}">
                     <div class="wish-poster">
                         <img src="https://image.tmdb.org/t/p/w500{{ wish.poster_path }}" alt="{{ wish.title }}">
                         <span class="wish-badge pending">⌛ En attente</span>
@@ -49,7 +51,7 @@
             <h2>✅ Demandes validées</h2>
             <div class="wishes-grid">
                 {% for wish in wishes if wish.status == 'validated' %}
-                <div class="wish-card validated" onmouseenter="showDetails(this)" onmouseleave="hideDetails(this)" data-id="{{ wish.wishId }}" data-status="{{ wish.status }}">
+                <div class="wish-card validated" data-id="{{ wish.wishId }}" data-status="{{ wish.status }}">
                     <div class="wish-poster">
                         <img src="https://image.tmdb.org/t/p/w500{{ wish.poster_path }}" alt="{{ wish.title }}">
                         <span class="wish-badge validated">✓ Validée</span>

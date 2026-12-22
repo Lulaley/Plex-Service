@@ -12,7 +12,7 @@
 .progress-bar {
     width: 0%;
     height: 100%;
-    background: linear-gradient(90deg, #ff9900 0%, #ff6b00 50%, #ff9900 100%);
+    background: linear-gradient(90deg, var(--accent) 0%, #ff6b00 50%, var(--accent) 100%);
     background-size: 200% 100%;
     animation: gradientShift 2s ease infinite;
     border-radius: 20px;
@@ -58,7 +58,7 @@
 
 .progress-percentage {
     text-align: right;
-    color: #ff9900;
+    color: var(--accent);
     font-size: 1.5em;
     font-weight: 700;
     margin-top: 10px;

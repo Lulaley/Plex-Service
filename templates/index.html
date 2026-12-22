@@ -8,18 +8,19 @@
     <meta name="theme-color" content="#313B45">
     <title>Plex Service</title>
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='images/plex-icon.png') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/index.css') }}">
 </head>
 
 <body>
     <div class="login-container">
         <div class="plex-logo">
-            <img src="{{ url_for('static', filename='images/plex-fleche.png') }}" alt="Plex Logo" onclick="showButtons()">
+            <img src="{{ url_for('static', filename='images/plex-fleche.png') }}" alt="Plex Logo">
         </div>
         
         <div id="buttons" class="buttons-wrapper" style="display: none;">
-            <button class="btn-primary" id="connexion" onclick="showLoginForm()">🔐 Connexion</button>
-            <button class="btn-secondary" id="creer" onclick="showCreateForm()">✨ Créer un compte</button>
+            <button class="btn-primary" id="connexion">🔐 Connexion</button>
+            <button class="btn-secondary" id="creer">✨ Créer un compte</button>
         </div>
         
         <div id="login-form" class="form-card" style="display: none;">
@@ -31,7 +32,7 @@
                 </div>
                 <div class="input-group password-container">
                     <input type="password" name="password" placeholder="Mot de passe" required autocomplete="current-password">
-                    <span class="toggle-password" onclick="togglePasswordVisibility(this)">👁️</span>
+                    <span class="toggle-password">👁️</span>
                 </div>
                 <div class="remember-me">
                     <input type="checkbox" id="remember_me" name="remember_me">
@@ -64,11 +65,11 @@
                 </div>
                 <div class="input-group tooltip password-container">
                     <input type="password" id="createPassword" name="createPassword" placeholder="Mot de passe" required autocomplete="new-password">
-                    <span class="toggle-password" onclick="togglePasswordVisibility(this)">👁️</span>
+                    <span class="toggle-password">👁️</span>
                 </div>
                 <div class="input-group tooltip password-container">
                     <input type="password" id="confirm_password" name="confirm_password" placeholder="Confirmer le mot de passe" required autocomplete="new-password">
-                    <span class="toggle-password" onclick="togglePasswordVisibility(this)">👁️</span>
+                    <span class="toggle-password">👁️</span>
                 </div>
                 <div class="submit-container">
                     <input type="submit" id="submit-btn" class="btn-submit" value="Créer un compte" style="display: none;">

@@ -131,6 +131,11 @@ function togglePasswordVisibility(element) {
 }
 
 document.querySelector('.plex-logo').addEventListener('click', showButtons);
+document.getElementById('connexion').addEventListener('click', showLoginForm);
+document.getElementById('creer').addEventListener('click', showCreateForm);
+document.querySelectorAll('.toggle-password').forEach(element => {
+    element.addEventListener('click', () => togglePasswordVisibility(element));
+});
 document.addEventListener('DOMContentLoaded', function() {
     const form = document.querySelector('#create-form form');
     const submitBtn = document.getElementById('submit-btn');

@@ -22,16 +22,32 @@ function showDetails(element) {
     fetch(`/wish_details/${id}`)
         .then(response => response.json())
         .then(data => {
-            details.innerHTML = `
-                <p><strong>Date de sortie:</strong> ${data.release_date}</p>
-                <p><strong>Utilisateur:</strong> ${data.wishOwner}</p>
-                <p><strong>Date de la demande:</strong> ${data.requestDate}</p>
-            `;
+            // Construction via le DOM : les valeurs ne sont jamais interprétées comme HTML
+            details.replaceChildren(...[
+                ['Date de sortie:', data.release_date],
+                ['Utilisateur:', data.wishOwner],
+                ['Date de la demande:', data.requestDate]
+            ].map(([libelle, valeur]) => {
+                const p = document.createElement('p');
+                const strong = document.createElement('strong');
+                strong.textContent = libelle;
+                p.append(strong, ` ${valeur ?? ''}`);
+                return p;
+            }));
             details.classList.add('show');
             element.classList.add('details-open');
         })
         .catch(error => console.error('Erreur:', error));
 }
+
+// Branchement des cartes (remplace les onmouseenter / onmouseleave / onclick inline)
+document.querySelectorAll('.wish-card').forEach(card => {
+    card.addEventListener('mouseenter', () => showDetails(card));
+    card.addEventListener('mouseleave', () => hideDetails(card));
+    if (card.classList.contains('pending')) {
+        card.addEventListener('click', () => validateWish(card));
+    }
+});
 
 function hideDetails(element) {
     const details = element.querySelector('.wish-details');

@@ -1,15 +1,4 @@
-body {
-    background-color: #313B45;
-    color: white;
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    margin: 0;
-    padding: 0;
-    min-height: 100vh;
-    overflow-x: hidden;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    -webkit-tap-highlight-color: transparent;
-}
+/* Styles de body : voir base.css */
 
 .search-wrapper,
 .container {
@@ -20,17 +9,6 @@ body {
     box-sizing: border-box;
 }
 
-@keyframes fadeInUp {
-    from {
-        opacity: 0;
-        transform: translateY(30px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
 .search-header {
     text-align: center;
     margin-bottom: 40px;
@@ -39,7 +17,7 @@ body {
 .search-header h1 {
     font-size: 2.5em;
     margin: 0 0 10px 0;
-    color: #ff9900;
+    color: var(--accent);
 }
 
 .subtitle {
@@ -49,7 +27,7 @@ body {
 }
 
 .search-card {
-    background: rgba(44, 62, 80, 0.95);
+    background: var(--surface);
     border-radius: 16px;
     padding: 30px;
     margin-bottom: 30px;
@@ -97,7 +75,7 @@ input[type="text"] {
 #search-input:focus,
 input[type="text"]:focus {
     outline: none;
-    border-color: #ff9900;
+    border-color: var(--accent);
     box-shadow: 0 0 0 3px rgba(255, 153, 0, 0.1);
     background-color: white;
 }
@@ -110,7 +88,7 @@ input[type="text"]::placeholder {
 .container h1,
 .container h2,
 #results h2 {
-    color: #ff9900;
+    color: var(--accent);
     margin-bottom: 20px;
 }
 
@@ -148,17 +126,6 @@ input[type="text"]::placeholder {
     width: 100%;
     box-sizing: border-box;
     margin-bottom: 20px;
-}
-
-@keyframes fadeInScale {
-    from {
-        opacity: 0;
-        transform: scale(0.9);
-    }
-    to {
-        opacity: 1;
-        transform: scale(1);
-    }
 }
 
 .result-item:hover {
@@ -205,11 +172,11 @@ input[type="text"]::placeholder {
 }
 
 .result-item strong {
-    color: #ff9900;
+    color: var(--accent);
 }
 
 .request-button {
-    background-color: #ff9900;
+    background-color: var(--accent);
     color: white;
     border: none;
     padding: 10px 20px;
@@ -223,7 +190,7 @@ input[type="text"]::placeholder {
 }
 
 .request-button:hover {
-    background-color: #ff7700;
+    background-color: var(--accent-hover);
     transform: translateY(-2px);
     box-shadow: 0 4px 12px rgba(255, 153, 0, 0.5);
 }
