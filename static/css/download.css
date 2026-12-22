@@ -111,7 +111,7 @@ body {
 .btn-primary {
     width: 100%;
     background-color: var(--accent);
-    color: white;
+    color: var(--on-accent);
     border: none;
     padding: 16px 24px;
     border-radius: 12px;

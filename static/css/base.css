@@ -13,6 +13,7 @@
     --accent: #ff9900;
     --accent-hover: #ff7700;
     --accent-soft: rgba(255, 153, 0, 0.3);
+    --on-accent: #1a1a1a;   /* Texte sur fond orange : contraste 8:1 (blanc : 2:1) */
     --danger: #dc2626;
     --danger-hover: #b91c1c;
     --text: #fff;

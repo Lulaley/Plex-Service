@@ -177,7 +177,7 @@ input[type="text"]::placeholder {
 
 .request-button {
     background-color: var(--accent);
-    color: white;
+    color: var(--on-accent);
     border: none;
     padding: 10px 20px;
     border-radius: 8px;

@@ -96,7 +96,7 @@
 
 .wish-badge.pending {
     background: rgba(255, 153, 0, 0.9);
-    color: white;
+    color: var(--on-accent);
 }
 
 .wish-badge.validated {
