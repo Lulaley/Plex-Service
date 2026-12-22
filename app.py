@@ -34,6 +34,13 @@ from static.Controleur.ControleurLog import write_log
 
 
 app = Flask(__name__)
+
+# nginx est le seul proxy devant Gunicorn : on lui fait confiance pour un saut.
+# Sans cela, request.remote_addr vaut toujours 127.0.0.1 et le rate limiting
+# par IP ne distingue aucun visiteur. x_proto transmet aussi le HTTPS d'origine.
+from werkzeug.middleware.proxy_fix import ProxyFix
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+
 conf = ControleurConf()
 app.secret_key = conf.get_config('APP', 'secret_key')
 
@@ -185,6 +192,15 @@ init_limiter_auth(limiter)
 init_limiter_download(limiter)
 init_limiter_seed(limiter)
 init_limiter_wishes(limiter)
+
+# Anti brute force sur la connexion : 5 tentatives (POST) par minute et par IP.
+# Les requêtes locales du serveur restent exemptées. Le dépassement lève une 429,
+# affichée sur la page de connexion par le handler de ControleurErrors.
+app.view_functions['auth.login'] = limiter.limit(
+    "5 per minute",
+    methods=["POST"],
+    exempt_when=lambda: get_remote_address() == '127.0.0.1',
+)(app.view_functions['auth.login'])
 
 # Enregistrer les handlers d'erreurs globaux
 from static.Controleur.ControleurErrors import register_error_handlers

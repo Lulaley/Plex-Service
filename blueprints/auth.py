@@ -21,18 +21,10 @@ def init_limiter(app_limiter):
 
 @auth_bp.route('/index', methods=['GET', 'POST'])
 def login():
-    # Rate limiting pour login : max 5 tentatives par minute
-    # Désactive le blocage pour localhost
-    if limiter and request.method == 'POST':
-        ip = get_remote_address()
-        if ip != '127.0.0.1':
-            try:
-                limiter.check("5 per minute")
-            except Exception:
-                write_log(f"Rate limit dépassé pour IP: {ip}", "WARNING")
-                flash('Trop de tentatives de connexion. Réessayez dans 1 minute.', 'error')
-                return render_template('index.html'), 429
-    
+    # Rate limiting pour login : max 5 tentatives par minute et par IP.
+    # Appliqué dans app.py via limiter.limit sur cette vue ; le dépassement
+    # est géré par le handler 429 de ControleurErrors.
+
     if request.method == 'POST':
         username = request.form['username']
         password = request.form['password']

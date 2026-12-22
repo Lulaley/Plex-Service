@@ -104,6 +104,20 @@ def register_error_handlers(app):
             return render_template('403.html'), 403
         return jsonify({'error': 'Accès refusé'}), 403
     
+    @app.errorhandler(429)
+    def handle_429(e):
+        """Handler pour les dépassements de rate limit (Flask-Limiter)."""
+        from flask import request, render_template, flash
+        from flask_limiter.util import get_remote_address
+        write_log(f"Rate limit dépassé pour IP: {get_remote_address()} - URL: {request.path}", "WARNING")
+
+        # Page de connexion : message affiché dans le formulaire
+        if request.endpoint == 'auth.login':
+            flash('Trop de tentatives de connexion. Réessayez dans 1 minute.', 'error')
+            return render_template('index.html'), 429
+
+        return jsonify({'error': 'Trop de requêtes, réessayez plus tard'}), 429
+
     @app.errorhandler(500)
     def handle_500(e):
         """Handler pour les erreurs 500."""
