@@ -13,7 +13,7 @@
 .seed-wrapper {
     max-width: 1400px;
     margin: 80px auto 40px;
-    padding: 20px;
+    padding: clamp(8px, calc(0.093rem + 1.807vw), 20px);
     animation: fadeInUp 0.6s ease;
     box-sizing: border-box;
 }
@@ -24,7 +24,7 @@
 }
 
 .seed-header h1 {
-    font-size: 2.5em;
+    font-size: clamp(1.5em, calc(0.958rem + 2.41vw), 2.5em);
     margin: 0 0 10px 0;
     color: var(--accent);
 }
@@ -38,7 +38,7 @@
 .add-seed-card {
     background: var(--surface);
     border-radius: 16px;
-    padding: 30px;
+    padding: clamp(15px, calc(0.429rem + 2.259vw), 30px) clamp(12px, calc(0.14rem + 2.711vw), 30px);
     margin-bottom: 30px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
     border: 1px solid rgba(255, 153, 0, 0.3);
@@ -53,8 +53,8 @@
 }
 
 .seed-option {
-    margin-bottom: 30px;
-    padding: 20px;
+    margin-bottom: clamp(25px, calc(1.393rem + 0.753vw), 30px);
+    padding: clamp(14px, calc(0.672rem + 0.904vw), 20px);
     background: rgba(0, 0, 0, 0.2);
     border-radius: 12px;
     border: 1px solid rgba(255, 255, 255, 0.08);
@@ -145,7 +145,7 @@ input[type="text"]::placeholder {
 #seeds-container {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 20px;
+    gap: clamp(12px, calc(0.479rem + 1.205vw), 20px);
     box-sizing: border-box;
     width: 100%;
     max-width: 100%;
@@ -154,7 +154,7 @@ input[type="text"]::placeholder {
 .seed-card {
     background: var(--surface);
     border-radius: 12px;
-    padding: 20px;
+    padding: clamp(14px, calc(0.672rem + 0.904vw), 20px);
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
     transition: all 0.3s ease;
     box-sizing: border-box;
@@ -175,7 +175,7 @@ input[type="text"]::placeholder {
 
 .seed-name {
     color: #fff;
-    font-size: 1.2em;
+    font-size: clamp(1em, calc(0.892rem + 0.482vw), 1.2em);
     margin: 0;
     flex: 1;
     overflow-wrap: anywhere;
@@ -249,7 +249,7 @@ input[type="text"]::placeholder {
 .seed-stats {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
-    gap: 12px;
+    gap: clamp(10px, calc(0.557rem + 0.301vw), 12px);
     padding-top: 15px;
     border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
@@ -303,42 +303,14 @@ input[type="text"]::placeholder {
 
     .seed-wrapper {
         margin: 70px 10px 20px;
-        padding: 10px;
     }
 
     .seed-header h1 {
-        font-size: 1.8em;
         margin-bottom: 8px;
     }
 
-    .subtitle {
-        font-size: 0.95em;
-    }
-
-    .add-seed-card {
-        padding: 20px 15px;
-        border-radius: 15px;
-    }
-
     .add-seed-card h2 {
-        font-size: 1.3em;
         margin-bottom: 20px;
-    }
-
-    .seed-option {
-        padding: 16px;
-        margin-bottom: 25px;
-    }
-
-    .seed-option h3 {
-        font-size: 1em;
-    }
-
-    .media-select,
-    input[type="text"],
-    input[type="file"] {
-        padding: 12px 16px;
-        font-size: 0.95em;
     }
 
     .btn-primary {
@@ -353,60 +325,27 @@ input[type="text"]::placeholder {
 
     #seeds-container {
         grid-template-columns: 1fr;
-        gap: 15px;
         max-width: 100%;
     }
 
     .seed-card {
-        padding: 16px;
-        width: 100%;
         max-width: 100%;
-    }
-
-    .seed-name {
-        font-size: 1.1em;
     }
 
     .btn-stop {
         padding: 10px 16px;
-        font-size: 0.9em;
     }
 
     .seed-stats {
         grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
-        gap: 10px;
-    }
-
-    .stat-label {
-        font-size: 0.75em;
-    }
-
-    .stat-value {
-        font-size: 0.95em;
     }
 }
 
 /* Optimisation spécifique pour grands écrans mobiles */
 @media (min-width: 400px) and (max-width: 768px) {
-    .seed-header h1 {
-        font-size: 2em;
-    }
-
-    .subtitle {
-        font-size: 1em;
-    }
-
-    .add-seed-card {
-        padding: 25px 20px;
-    }
 
     #seeds-container {
         grid-template-columns: 1fr;
-        gap: 18px;
-    }
-
-    .seed-card {
-        padding: 18px;
     }
 }
 
@@ -461,28 +400,13 @@ input[type="text"]::placeholder {
 @media (max-width: 600px) {
     .seed-wrapper {
         margin: 65px 8px 15px;
-        padding: 8px;
-    }
-
-    .seed-header h1 {
-        font-size: 1.5em;
-    }
-
-    .add-seed-card {
-        padding: 15px 12px;
-    }
-
-    .seed-option {
-        padding: 14px;
     }
 
     #seeds-container {
         grid-template-columns: 1fr;
-        gap: 12px;
     }
 
     .seed-card {
-        padding: 14px;
         max-width: 100%;
     }
 
@@ -493,7 +417,6 @@ input[type="text"]::placeholder {
     }
 
     .seed-name {
-        font-size: 1em;
         white-space: normal;
            overflow-wrap: anywhere;
            word-break: break-all;

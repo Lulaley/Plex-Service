@@ -3,7 +3,7 @@
 .users-wrapper {
     max-width: 1400px;
     margin: 80px auto 40px;
-    padding: 20px;
+    padding: clamp(8px, calc(0.093rem + 1.807vw), 20px);
     animation: fadeInUp 0.6s ease;
     box-sizing: border-box;
 }
@@ -14,7 +14,7 @@
 }
 
 .users-header h1 {
-    font-size: 2.5em;
+    font-size: clamp(1.5em, calc(0.958rem + 2.41vw), 2.5em);
     margin: 0 0 10px 0;
     color: var(--accent);
 }
@@ -72,7 +72,7 @@
 }
 
 .users-table tbody td {
-    padding: 18px 20px;
+    padding: clamp(12px, calc(0.547rem + 0.904vw), 18px) clamp(15px, calc(0.768rem + 0.753vw), 20px);
     vertical-align: middle;
 }
 
@@ -178,17 +178,10 @@
 
     .users-wrapper {
         margin: 70px 10px 20px;
-        padding: 10px;
     }
 
     .users-header h1 {
-        font-size: 1.8em;
         margin-bottom: 8px;
-    }
-
-    .users-table-card {
-        padding: 0;
-        border-radius: 15px;
     }
 
     .users-table thead th,
@@ -205,15 +198,11 @@
     .btn {
         width: 100%;
         padding: 10px 16px;
-        font-size: 0.9em;
     }
 }
 
 /* Optimisation spécifique pour grands écrans mobiles */
 @media (min-width: 400px) and (max-width: 768px) {
-    .users-header h1 {
-        font-size: 2em;
-    }
 
     .users-table thead th,
     .users-table tbody td {
@@ -252,11 +241,6 @@
 @media (max-width: 600px) {
     .users-wrapper {
         margin: 65px 8px 15px;
-        padding: 8px;
-    }
-
-    .users-header h1 {
-        font-size: 1.5em;
     }
 
     /* Stack table on mobile */
@@ -275,7 +259,6 @@
     .users-table tbody td {
         display: block;
         text-align: left;
-        padding: 12px 15px;
         border-bottom: 1px solid rgba(0, 0, 0, 0.05);
     }
 

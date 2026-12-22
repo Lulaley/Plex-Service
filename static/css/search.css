@@ -4,7 +4,7 @@
 .container {
     max-width: 1400px;
     margin: 80px auto 40px;
-    padding: 20px;
+    padding: clamp(8px, calc(0.093rem + 1.807vw), 20px);
     animation: fadeInUp 0.6s ease;
     box-sizing: border-box;
 }
@@ -29,7 +29,7 @@
 .search-card {
     background: var(--surface);
     border-radius: 16px;
-    padding: 30px;
+    padding: clamp(15px, calc(0.429rem + 2.259vw), 30px) clamp(12px, calc(0.14rem + 2.711vw), 30px);
     margin-bottom: 30px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
     border: 1px solid rgba(255, 153, 0, 0.3);
@@ -61,7 +61,7 @@
 #search-input,
 input[type="text"] {
     width: 100%;
-    padding: 18px 20px 18px 60px;
+    padding: clamp(14px, calc(0.739rem + 0.602vw), 18px) clamp(14px, calc(0.672rem + 0.904vw), 20px) clamp(14px, calc(0.739rem + 0.602vw), 18px) clamp(45px, calc(2.304rem + 2.259vw), 60px);
     font-size: 1.1em;
     border: 2px solid rgba(0, 0, 0, 0.1);
     border-radius: 12px;
@@ -145,7 +145,7 @@ input[type="text"]::placeholder {
 }
 
 .result-item > div {
-    padding: 20px;
+    padding: clamp(14px, calc(0.672rem + 0.904vw), 20px);
     flex: 1;
     display: flex;
     flex-direction: column;
@@ -227,28 +227,12 @@ input[type="text"]::placeholder {
     .search-wrapper,
     .container {
         margin: 70px 10px 20px;
-        padding: 10px;
     }
 
     .search-header h1,
     .container h1 {
         font-size: 1.8em;
         margin-bottom: 8px;
-    }
-
-    .subtitle {
-        font-size: 0.95em;
-    }
-
-    .search-card {
-        padding: 20px 15px;
-        border-radius: 15px;
-    }
-
-    #search-input,
-    input[type="text"] {
-        padding: 16px 16px 16px 50px;
-        font-size: 1em;
     }
 
     .result-item {
@@ -258,10 +242,6 @@ input[type="text"]::placeholder {
     .result-item img {
         width: 100%;
         height: 250px;
-    }
-
-    .result-item > div {
-        padding: 16px;
     }
 
     .request-button {
@@ -275,20 +255,6 @@ input[type="text"]::placeholder {
     .search-header h1,
     .container h1 {
         font-size: 2em;
-    }
-
-    .subtitle {
-        font-size: 1em;
-    }
-
-    .search-card {
-        padding: 25px 20px;
-    }
-
-    #search-input,
-    input[type="text"] {
-        padding: 18px 18px 18px 55px;
-        font-size: 1.05em;
     }
 
     .result-item img {
@@ -338,7 +304,6 @@ input[type="text"]::placeholder {
     .search-wrapper,
     .container {
         margin: 65px 8px 15px;
-        padding: 8px;
     }
 
     .search-header h1,
@@ -346,22 +311,8 @@ input[type="text"]::placeholder {
         font-size: 1.5em;
     }
 
-    .search-card {
-        padding: 15px 12px;
-    }
-
-    #search-input,
-    input[type="text"] {
-        padding: 14px 14px 14px 45px;
-        font-size: 0.95em;
-    }
-
     .result-item img {
         height: 200px;
-    }
-
-    .result-item > div {
-        padding: 14px;
     }
 
     .request-button {
@@ -389,7 +340,6 @@ input[type="text"]::placeholder {
         transform: scale(0.98);
     }
 }
-
 
 /* Touch optimization */
 @media (hover: none) and (pointer: coarse) {

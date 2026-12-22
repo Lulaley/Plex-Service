@@ -7,7 +7,7 @@ body {
 .download-wrapper {
     max-width: 900px;
     margin: 80px auto 40px;
-    padding: 20px;
+    padding: clamp(8px, calc(0.093rem + 1.807vw), 20px);
     animation: fadeInUp 0.6s ease;
 }
 
@@ -17,7 +17,7 @@ body {
 }
 
 .download-header h1 {
-    font-size: 2.5em;
+    font-size: clamp(1.5em, calc(0.958rem + 2.41vw), 2.5em);
     margin: 0 0 10px 0;
     background: linear-gradient(135deg, var(--accent) 0%, #ff6b00 100%);
     -webkit-background-clip: text;
@@ -44,7 +44,7 @@ body {
 .upload-zone {
     border: 3px dashed var(--accent);
     border-radius: 15px;
-    padding: 50px 30px;
+    padding: clamp(30px, calc(1.197rem + 3.012vw), 50px) clamp(15px, calc(0.429rem + 2.259vw), 30px);
     text-align: center;
     transition: all 0.3s ease;
     background: rgba(255, 153, 0, 0.05);
@@ -74,7 +74,7 @@ body {
 
 .upload-icon {
     color: var(--accent);
-    margin-bottom: 15px;
+    margin-bottom: clamp(12px, calc(0.648rem + 0.452vw), 15px);
 }
 
 .upload-label {
@@ -84,7 +84,7 @@ body {
 
 .upload-text {
     display: block;
-    font-size: 1.2em;
+    font-size: clamp(0.95em, calc(0.814rem + 0.602vw), 1.2em);
     color: #333 !important;
     margin-bottom: 8px;
     font-weight: 500;
@@ -113,7 +113,7 @@ body {
     background-color: var(--accent);
     color: var(--on-accent);
     border: none;
-    padding: 16px 24px;
+    padding: 16px clamp(16px, calc(0.729rem + 1.205vw), 24px);
     border-radius: 12px;
     font-size: 1.1em;
     font-weight: 600;
@@ -195,7 +195,7 @@ body {
 
 .card-header h3 {
     margin: 0 0 25px 0;
-    font-size: 1.3em;
+    font-size: clamp(1.1em, calc(0.992rem + 0.482vw), 1.3em);
     color: var(--accent);
     font-weight: 600;
     overflow-wrap: anywhere;
@@ -209,13 +209,13 @@ body {
 .stats-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 15px;
+    gap: clamp(12px, calc(0.648rem + 0.452vw), 15px);
 }
 
 .stat-card {
     background: rgba(255, 255, 255, 0.9);
     border-radius: 12px;
-    padding: 20px;
+    padding: clamp(14px, calc(0.672rem + 0.904vw), 20px);
     display: flex;
     align-items: center;
     gap: 15px;
@@ -230,7 +230,7 @@ body {
 }
 
 .stat-icon {
-    font-size: 2em;
+    font-size: clamp(1.5em, calc(1.229rem + 1.205vw), 2em);
     min-width: 40px;
 }
 
@@ -245,7 +245,7 @@ body {
 }
 
 .stat-value {
-    font-size: 1.3em;
+    font-size: clamp(1.1em, calc(0.992rem + 0.482vw), 1.3em);
     font-weight: 600;
     color: #333;
 }
@@ -258,16 +258,10 @@ body {
 
     .download-wrapper {
         margin: 70px 10px 20px;
-        padding: 10px;
     }
 
     .download-header h1 {
-        font-size: 1.8em;
         margin-bottom: 8px;
-    }
-
-    .subtitle {
-        font-size: 0.95em;
     }
 
     .upload-card, .download-info-card {
@@ -276,28 +270,15 @@ body {
     }
 
     .upload-zone {
-        padding: 35px 20px;
         border-width: 2px;
     }
 
     .upload-icon {
         width: 40px;
         height: 40px;
-        margin-bottom: 12px;
-    }
-
-    .upload-text {
-        font-size: 1.05em;
-    }
-
-    .upload-subtext {
-        font-size: 0.85em;
     }
 
     .btn-primary {
-        padding: 16px 20px;
-        font-size: 1.05em;
-        border-radius: 12px;
         /* Plus grand pour les doigts */
         min-height: 56px;
         box-shadow: 0 4px 20px rgba(255, 153, 0, 0.4);
@@ -308,17 +289,14 @@ body {
     }
 
     .card-header h3 {
-        font-size: 1.1em;
         margin-bottom: 20px;
     }
 
     .stats-grid {
         grid-template-columns: 1fr;
-        gap: 12px;
     }
 
     .stat-card {
-        padding: 16px;
         /* Éviter l'effet hover sur mobile */
         transition: none;
     }
@@ -329,16 +307,7 @@ body {
     }
 
     .stat-icon {
-        font-size: 1.8em;
         min-width: 35px;
-    }
-
-    .stat-label {
-        font-size: 0.8em;
-    }
-
-    .stat-value {
-        font-size: 1.1em;
     }
 
     .progress-container {
@@ -357,29 +326,9 @@ body {
 
 /* Optimisation spécifique pour grands écrans mobiles (Pixel 8 Pro, etc.) */
 @media (min-width: 400px) and (max-width: 768px) {
-    .download-header h1 {
-        font-size: 2em;
-    }
-
-    .subtitle {
-        font-size: 1em;
-    }
 
     .stats-grid {
         grid-template-columns: repeat(2, 1fr);
-        gap: 15px;
-    }
-
-    .stat-card {
-        padding: 18px;
-    }
-
-    .upload-zone {
-        padding: 45px 25px;
-    }
-
-    .upload-text {
-        font-size: 1.15em;
     }
 }
 
@@ -429,35 +378,9 @@ body {
 @media (max-width: 360px) {
     .download-wrapper {
         margin: 65px 8px 15px;
-        padding: 8px;
-    }
-
-    .download-header h1 {
-        font-size: 1.5em;
     }
 
     .upload-card, .download-info-card {
         padding: 15px 12px;
-    }
-
-    .upload-zone {
-        padding: 30px 15px;
-    }
-
-    .upload-text {
-        font-size: 0.95em;
-    }
-
-    .btn-primary {
-        font-size: 1em;
-        padding: 14px 16px;
-    }
-
-    .stat-card {
-        padding: 14px;
-    }
-
-    .stat-icon {
-        font-size: 1.5em;
     }
 }

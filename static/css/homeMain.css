@@ -18,8 +18,8 @@ body, html {
 
 .welcome-card {
     background: var(--surface);
-    border-radius: 20px;
-    padding: 40px;
+    border-radius: clamp(15px, calc(0.768rem + 0.753vw), 20px);
+    padding: clamp(15px, calc(0.09rem + 3.765vw), 40px) clamp(12px, calc(-0.199rem + 4.217vw), 40px);
     margin-bottom: 30px;
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
     border: 1px solid rgba(255, 153, 0, 0.3);
@@ -28,28 +28,28 @@ body, html {
 
 .welcome-header {
     text-align: center;
-    margin-bottom: 40px;
-    padding-bottom: 20px;
+    margin-bottom: clamp(30px, calc(1.536rem + 1.506vw), 40px);
+    padding-bottom: clamp(15px, calc(0.768rem + 0.753vw), 20px);
     border-bottom: 2px solid rgba(255, 153, 0, 0.3);
 }
 
 .welcome-header h1 {
     color: var(--accent);
-    font-size: 2.5em;
+    font-size: clamp(1.5em, calc(0.958rem + 2.41vw), 2.5em);
     margin: 0;
 }
 
 .welcome-content {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-    gap: 25px;
+    gap: clamp(20px, calc(1.081rem + 0.753vw), 25px);
 }
 
 .info-section {
     display: flex;
     align-items: flex-start;
     gap: 15px;
-    padding: 20px;
+    padding: clamp(14px, calc(0.672rem + 0.904vw), 20px);
     background: rgba(0, 0, 0, 0.2);
     border-radius: 12px;
     transition: all 0.3s ease;
@@ -61,13 +61,13 @@ body, html {
 }
 
 .info-icon {
-    font-size: 2.5em;
+    font-size: clamp(2em, calc(1.729rem + 1.205vw), 2.5em);
     flex-shrink: 0;
 }
 
 .info-text h3 {
     color: #fff;
-    font-size: 1.2em;
+    font-size: clamp(1em, calc(0.892rem + 0.482vw), 1.2em);
     margin: 0 0 8px 0;
 }
 
@@ -97,8 +97,8 @@ body, html {
 
 .dev-card {
     background: var(--surface);
-    border-radius: 20px;
-    padding: 40px;
+    border-radius: clamp(15px, calc(0.768rem + 0.753vw), 20px);
+    padding: clamp(30px, calc(1.536rem + 1.506vw), 40px) clamp(20px, calc(0.572rem + 3.012vw), 40px);
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
     border: 1px solid rgba(255, 153, 0, 0.3);
     animation: fadeInUp 0.6s ease 0.2s both;
@@ -113,7 +113,7 @@ body, html {
 }
 
 .dev-icon {
-    font-size: 5em;
+    font-size: clamp(4em, calc(3.458rem + 2.41vw), 5em);
     animation: bounce 2s ease-in-out infinite;
 }
 
@@ -128,7 +128,7 @@ body, html {
 
 .dev-card h2 {
     color: var(--accent);
-    font-size: 2em;
+    font-size: clamp(1.6em, calc(1.383rem + 0.964vw), 2em);
     margin: 0;
 }
 
@@ -186,76 +186,12 @@ body, html {
         padding: 10px;
     }
 
-    .welcome-card {
-        padding: 20px 15px;
-        border-radius: 15px;
-    }
-
     .welcome-header h1 {
-        font-size: 1.8em;
         margin-bottom: 8px;
-    }
-
-    .welcome-header {
-        margin-bottom: 30px;
-        padding-bottom: 15px;
     }
 
     .welcome-content {
         grid-template-columns: 1fr;
-        gap: 20px;
-    }
-
-    .info-section {
-        padding: 16px;
-    }
-
-    .info-icon {
-        font-size: 2.2em;
-    }
-
-    .info-text h3 {
-        font-size: 1.1em;
-    }
-
-    .info-text p {
-        font-size: 0.9em;
-    }
-
-    .dev-card {
-        padding: 30px 20px;
-        border-radius: 15px;
-    }
-
-    .dev-icon {
-        font-size: 4em;
-    }
-
-    .dev-card h2 {
-        font-size: 1.6em;
-    }
-
-    .dev-card p {
-        font-size: 1em;
-    }
-}
-
-/* Optimisation spécifique pour grands écrans mobiles */
-@media (min-width: 400px) and (max-width: 768px) {
-    .welcome-header h1 {
-        font-size: 2em;
-    }
-
-    .welcome-card {
-        padding: 30px 20px;
-    }
-
-    .welcome-content {
-        gap: 22px;
-    }
-
-    .info-section {
-        padding: 18px;
     }
 }
 
@@ -298,30 +234,6 @@ body, html {
     .home-wrapper {
         margin: 65px 8px 15px;
         padding: 8px;
-    }
-
-    .welcome-card {
-        padding: 15px 12px;
-    }
-
-    .welcome-header h1 {
-        font-size: 1.5em;
-    }
-
-    .info-section {
-        padding: 14px;
-    }
-
-    .info-icon {
-        font-size: 2em;
-    }
-
-    .info-text h3 {
-        font-size: 1em;
-    }
-
-    .info-text p {
-        font-size: 0.85em;
     }
 }
 
