@@ -57,6 +57,8 @@ User=plexsvc
 Group=plexsvc
 SupplementaryGroups=media
 UMask=0002
+# Gunicorn crée un fichier dans HOME : le compte n'a pas de dossier personnel
+Environment=HOME=/var/www/public/Plex-Service/tmp
 PrivateTmp=true
 NoNewPrivileges=true
 ProtectHome=true
@@ -81,7 +83,7 @@ Puis, sur le site :
 1. se connecter, ouvrir **Utilisateurs** ;
 2. **Recherche** ;
 3. **Encodage** : relancer l'analyse, puis encoder un petit fichier et aller jusqu'à **Tester dans Plex** ;
-4. **Upload** : créer une release, puis la supprimer ;
+4. **Upload** : **Aperçu** seulement ; créer une release déplace le film, ne le fais que pour un vrai envoi ;
 5. **Téléchargement** : lancer un torrent d'essai, dans une série qui n'a pas encore de dossier.
 
 ## Retour arrière
