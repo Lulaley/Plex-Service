@@ -1,11 +1,15 @@
 """
-Règles de nommage des releases BlazeOne après réencodage en x265.
+Règles de nommage des releases BlazeOne après réencodage en x265 (règles c411).
+
+Un encode x265 sous 6 000 kb/s en 1080p porte HDLight, sous 12 000 kb/s en 2160p 4KLight.
+Nos plafonds d'encodage sont sous ces seuils : le marqueur est toujours ajouté.
 
 Module autonome (aucune dépendance) : utilisé par le site, encode_series_v5.py
 et blazeone_upload_v4.py.
 
 Exemple : Film.2006.VOF.Bluray.1080p.REMUX.AVC.LPCM-Team.mkv
        -> Film.2006.VOF.1080p.BluRay.HDLight.LPCM.2.0.x265-BlazeOne.mkv
+Tag audio : piste sans perte au plus de canaux, sinon piste française au plus de canaux.
 """
 import re
 
@@ -19,7 +23,7 @@ CHANNELS = {1: '1.0', 2: '2.0', 6: '5.1', 8: '7.1'}
 # Mentions à retirer de la partie technique d'un nom (entre deux points)
 _PLATFORMS = r'AMZN|NF|DSNP|ATVP|HMAX|HULU|PCOK'
 _VIDEO = r'H\.?26[45]|x26[45]|AVC|HEVC|REMUX'
-_AUDIO = (r'(?:DDP|DD\+|DD|E-?AC-?3|AC-?3|AAC|DTS(?:-?HD)?(?:\.MA)?|TrueHD|FLAC|LPCM|PCM|MP3|Opus)'
+_AUDIO = (r'(?:DDP|DD\+|DD|E-?AC-?3|AC-?3|AAC|DTS(?:[-.]?HD)?(?:\.MA)?|TrueHD|FLAC|LPCM|PCM|MP3|Opus)'
           r'(?:\.?[1-8]\.[01])?')
 # Début de la partie technique : année, épisode/saison ou résolution. Le titre reste intact.
 _MARKER = r'\.(?:(?:19|20)\d{2}|S\d{1,2}(?:E\d{1,4})?|\d{3,4}p)(?=\.|$)'
@@ -33,11 +37,31 @@ def audio_tag(stream):
     if codec.startswith('pcm'):
         name = 'LPCM'
     elif codec == 'dts' and 'HD' in (stream.get('profile') or ''):
-        name = 'DTS-HD.MA' if 'MA' in stream['profile'] else 'DTS-HD'
+        name = 'DTS.HD.MA' if 'MA' in stream['profile'] else 'DTS.HD'
     else:
         name = AUDIO_CODECS.get(codec, codec.upper())
     channels = stream.get('channels') or 2
     return f"{name}.{CHANNELS.get(channels, f'{channels}.0')}"
+
+
+def _is_lossless(stream):
+    codec = (stream.get('codec_name') or '').lower()
+    return (codec in ('truehd', 'flac') or codec.startswith('pcm')
+            or (codec == 'dts' and 'MA' in (stream.get('profile') or '')))
+
+
+def is_french(stream):
+    return (stream.get('tags') or {}).get('language', '').lower() in ('fre', 'fra', 'fr')
+
+
+def main_audio_tag(streams):
+    """Tag audio du titre d'après les flux ffprobe d'un fichier."""
+    sounds = [s for s in streams if s.get('codec_type') == 'audio']
+    if not sounds:
+        return None
+    pool = [s for s in sounds if _is_lossless(s)] or [s for s in sounds if is_french(s)] or sounds
+    best = max(pool, key=lambda s: (s.get('channels') or 0, (s.get('disposition') or {}).get('default', 0)))
+    return audio_tag(best)
 
 
 def resolution_label(width, height):
@@ -94,24 +118,38 @@ def release_name(name, audio=None, resolution=None, extension='.mkv'):
     tail = _remove(tail, 'HDLight|4KLight')
     atmos = re.search(r'\.Atmos(?=\.|$)', tail, re.IGNORECASE)
     if audio:
-        tail = _remove(_remove(tail, _AUDIO), 'Atmos')
+        tail = _remove(_remove(tail, 'Atmos'), _AUDIO)
     tail = re.sub(r'\.MULTI(?=\.|$)', '.MULTi', tail, flags=re.IGNORECASE)
 
     if not resolution:
         found = re.search(r'\.(\d{3,4}p)(?=\.|$)', tail, re.IGNORECASE)
         resolution = found.group(1).lower() if found else None
-    # Un BluRay réencodé en 1080p est annoncé HDLight, après la résolution
-    if re.search(r'\.BluRay(?=\.|$)', tail, re.IGNORECASE):
-        source = '.BluRay.HDLight' if resolution == '1080p' else '.BluRay'
-        tail = _remove(tail, 'BluRay')
+    # La source suit la résolution, puis le marqueur HDLight / 4KLight
+    source = re.search(r'\.((?:UHD\.)?BluRay|WEBRip|HDTV|DVDRip)(?=\.|$)', tail, re.IGNORECASE)
+    light = {'1080p': '.HDLight', '2160p': '.4KLight'}.get(resolution, '')
+    label = ''
+    if source:
+        label = '.' + re.sub('bluray', 'BluRay', source.group(1), flags=re.IGNORECASE)
+        tail = tail[:source.start()] + tail[source.end():]
+    label += light
+    if label:
         if re.search(r'\.\d{3,4}p(?=\.|$)', tail, re.IGNORECASE):
-            tail = re.sub(r'(\.\d{3,4}p)(?=\.|$)', lambda m: m.group(1) + source, tail, count=1, flags=re.IGNORECASE)
+            tail = re.sub(r'(\.\d{3,4}p)(?=\.|$)', lambda m: m.group(1) + label, tail, count=1, flags=re.IGNORECASE)
         else:
-            tail += source
-    # HDR / DV toujours après la source
-    tail = re.sub(r'\.(HDR\.DV|DV\.HDR|DV|HDR10\+|HDR10|HLG|HDR|SDR)(\.\d{3,4}p)?\.(WEBRip|BluRay\.HDLight|BluRay)(?=\.|$)',
-                  lambda m: f"{m.group(2) or ''}.{m.group(3)}.{m.group(1)}", tail, flags=re.IGNORECASE)
+            tail += label
+    # HDR / DV toujours après la source et son marqueur
+    tail = re.sub(r'\.HDR10(?:\+|Plus)(?=\.|$)', '.HDR10PLUS', tail, flags=re.IGNORECASE)
+    hdr = re.findall(r'\.(DV|DoVi|HDR10PLUS|HDR10|HDR|HLG)(?=\.|$)', tail, re.IGNORECASE)
+    if hdr:
+        tail = _remove(tail, 'DV|DoVi|HDR10PLUS|HDR10|HDR|HLG|SDR')
+        ordered = sorted(('DV' if h.upper() == 'DOVI' else h.upper() for h in hdr), key=lambda h: h != 'DV')
+        position = tail.lower().find(label.lower()) if label else -1
+        cut = position + len(label) if position >= 0 else len(tail)
+        tail = tail[:cut] + ''.join(f'.{h}' for h in ordered) + tail[cut:]
+    tail = _remove(tail, 'SDR')
 
     if audio:
-        tail += f'.{audio}' + ('.Atmos' if atmos else '')
+        if atmos:
+            audio = re.sub(r'\.(?=\d\.\d$)', '.Atmos.', audio)
+        tail += f'.{audio}'
     return f"{(title + tail).strip('.')}.x265-{TEAM}{extension}"

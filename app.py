@@ -24,6 +24,7 @@ from blueprints.home import home_bp
 from blueprints.admin import admin_bp
 from blueprints.wishes import wishes_bp
 from blueprints.encode import encode_bp
+from blueprints.upload import upload_bp
 from blueprints.search import search_bp
 from blueprints.seed import seed_bp, restore_seeds_on_startup
 from blueprints.download import download_bp, restore_downloads_on_startup
@@ -180,6 +181,7 @@ app.register_blueprint(admin_bp)
 app.register_blueprint(wishes_bp)
 app.register_blueprint(search_bp)
 app.register_blueprint(encode_bp)
+app.register_blueprint(upload_bp)
 app.register_blueprint(seed_bp, url_prefix='')
 app.register_blueprint(download_bp, url_prefix='')
 app.register_blueprint(health_bp, url_prefix='')  # Healthcheck /health

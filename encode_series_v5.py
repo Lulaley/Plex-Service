@@ -4,7 +4,7 @@ import argparse
 import re
 import json
 import sys
-from release_name import audio_tag, release_name, resolution_label
+from release_name import main_audio_tag, release_name, resolution_label
 
 
 # --- Paramètres de base pour x265 CPU ---
@@ -60,9 +60,10 @@ def output_name(filename, source=None):
     if source:
         try:
             command = ['ffprobe', '-v', 'error', '-show_entries',
-                       'stream=codec_type,codec_name,profile,width,height,channels', '-of', 'json', source]
+                       'stream=codec_type,codec_name,profile,width,height,channels:stream_tags=language'
+                       ':stream_disposition=default', '-of', 'json', source]
             streams = json.loads(subprocess.run(command, capture_output=True, check=True, text=True).stdout)['streams']
-            audio = audio_tag(next((s for s in streams if s.get('codec_type') == 'audio'), None))
+            audio = main_audio_tag(streams)
             video = next(s for s in streams if s.get('codec_type') == 'video')
             resolution = resolution_label(video.get('width'), video.get('height'))
         except Exception:

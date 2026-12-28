@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+    <meta name="theme-color" content="#313B45">
+    <title>Upload - Plex Service</title>
+    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='images/plex-icon.png') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/upload.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/navbar.css') }}">
+</head>
+
+<body>
+    {% include 'navbar.html' %}
+
+    <div class="upload-wrapper page">
+        <div class="page-header">
+            <h1>Upload</h1>
+            <p class="subtitle">Présentation, NFO et .torrent d'une release</p>
+        </div>
+
+        <input type="hidden" id="csrf-token" name="csrf_token" value="{{ csrf_token() }}"/>
+
+        <section class="upload-block card">
+            <h2>1. Choisir un film ou un dossier</h2>
+            <p id="current-path" class="upload-muted"></p>
+            <div id="browser" class="browser"></div>
+            <p class="upload-selected">Sélection : <strong id="selected-path">aucune</strong></p>
+        </section>
+
+        <section class="upload-block card">
+            <h2>2. Décrire la release</h2>
+            <div class="upload-form">
+                <label>Travail effectué
+                    <select id="work-type">
+                        <option value="1">Réencodage H264/XviD vers H265</option>
+                        <option value="2">Compression seule (déjà en H265)</option>
+                        <option value="3">Source directe (noms conservés)</option>
+                    </select>
+                </label>
+                <label>Source / team
+                    <input type="text" id="source" value="FORWARD" maxlength="60">
+                </label>
+                <label>Sous-titres incrustés (vide si aucun)
+                    <input type="text" id="hardcoded-subs" placeholder="VOSTFR" maxlength="40">
+                </label>
+                <label>Identifiant TMDB (si la mauvaise fiche est trouvée)
+                    <input type="text" id="tmdb-id" inputmode="numeric" placeholder="automatique">
+                </label>
+                <label class="wide">Release utilisée pour l'encode (exigée par c411)
+                    <input type="text" id="origin" maxlength="200" placeholder="Titre.2004.MULTi.1080p.BluRay.REMUX.AVC-TEAM">
+                </label>
+                <label class="wide">Nom de la release (vide : automatique)
+                    <input type="text" id="release" maxlength="200">
+                </label>
+            </div>
+            <div class="upload-actions">
+                <button id="preview-button" class="upload-button" disabled>Aperçu</button>
+                <button id="create-button" class="upload-button" disabled>Créer le .torrent</button>
+                <span id="upload-status" class="upload-muted" role="status"></span>
+            </div>
+            <div id="preview" class="preview"></div>
+        </section>
+
+        <section class="upload-block card">
+            <h2>3. Releases préparées</h2>
+            <div id="releases"></div>
+        </section>
+    </div>
+    <script src="{{ url_for('static', filename='js/upload.js') }}"></script>
+</body>
+
+</html>

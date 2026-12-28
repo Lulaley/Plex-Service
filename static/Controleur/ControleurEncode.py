@@ -17,12 +17,19 @@ from static.Controleur import qbittorrent_client
 from static.Controleur.ControleurConf import ControleurConf
 from static.Controleur.ControleurDatabase import get_db
 from static.Controleur.ControleurLog import write_log
-from release_name import audio_tag, release_name, resolution_label
+from release_name import main_audio_tag, release_name, resolution_label
 
 LOCK_PATH = os.path.join(tempfile.gettempdir(), 'plex-encode-scan.lock')
 # Sources déjà recompressées : à vérifier avant de les réencoder
 DOUBTFUL_SOURCE = r'hdlight|4klight|webrip'
 BATCH_SIZE = 20
+# Débit vidéo visé par résolution (kb/s), les plafonds de encode_series_v5.py
+TARGET_KBPS = {'2160p': 6500, '1080p': 2200, '720p': 1200}
+# Débit moyen attendu en sortie, pour estimer le gain : CRF 20 monte entre la cible et le plafond
+EXPECTED_KBPS = {'2160p': 8000, '1080p': 2700, '720p': 1500}
+# Sous ce multiple du débit visé, le réencodage ne vaut pas la perte de qualité
+MIN_SOURCE_RATIO = 1.4
+DEFAULT_AUDIO_KBPS = 448  # piste dont le débit n'est pas renseigné
 EPISODE = r'^(.+?)[ ._-]+S(\d{1,2})[ ._-]?E(\d{1,4})'
 
 
@@ -62,7 +69,7 @@ def _roots():
 def _ensure_tables():
     with get_db() as db:
         columns = [c[1] for c in db.execute("PRAGMA table_info(media_scan)")]
-        if columns and 'audio' not in columns:
+        if columns and 'video_kbps' not in columns:
             db.execute("DROP TABLE media_scan")
         db.execute("""
             CREATE TABLE IF NOT EXISTS media_scan (
@@ -74,7 +81,8 @@ def _ensure_tables():
                 height INTEGER,
                 duration REAL,
                 has_settings INTEGER,
-                audio TEXT
+                audio TEXT,
+                video_kbps INTEGER
             )
         """)
         db.execute("""
@@ -98,17 +106,21 @@ def _set_state(done, total, finished=False, error=None):
 
 def _probe(path):
     """Lit codec, résolution, durée, premier flux audio et, pour le h264, la présence d'Encoding settings."""
-    info = {'codec': None, 'width': None, 'height': None, 'duration': None, 'has_settings': None, 'audio': None}
+    info = {'codec': None, 'width': None, 'height': None, 'duration': None, 'has_settings': None, 'audio': None, 'video_kbps': None}
     try:
         result = subprocess.run(
             ['ffprobe', '-v', 'error', '-show_entries',
-             'stream=codec_type,codec_name,profile,width,height,channels:format=duration', '-of', 'json', path],
+             'stream=codec_type,codec_name,profile,width,height,channels,bit_rate:stream_tags=BPS,language'
+             ':stream_disposition=default:format=duration,size',
+             '-of', 'json', path],
             capture_output=True, text=True, check=True, timeout=60)
         data = json.loads(result.stdout)
         stream = next(s for s in data['streams'] if s.get('codec_type') == 'video')
-        info['audio'] = audio_tag(next((s for s in data['streams'] if s.get('codec_type') == 'audio'), None))
+        info['audio'] = main_audio_tag(data['streams'])
         info.update(codec=stream.get('codec_name'), width=stream.get('width'), height=stream.get('height'))
         info['duration'] = float(data.get('format', {}).get('duration') or 0) or None
+        info['video_kbps'] = _video_kbps(stream, data['streams'], int(data.get('format', {}).get('size') or 0),
+                                         info['duration'])
     except Exception as e:
         write_log(f"Analyse ffprobe impossible pour {path}: {e}", "WARNING")
         return info
@@ -122,6 +134,21 @@ def _probe(path):
         except Exception as e:
             write_log(f"Analyse mediainfo impossible pour {path}: {e}", "WARNING")
     return info
+
+
+def _stream_kbps(stream):
+    """Débit d'un flux en kb/s (champ ffprobe, sinon statistique mkvmerge), ou None."""
+    value = stream.get('bit_rate') or (stream.get('tags') or {}).get('BPS')
+    return int(value) // 1000 if str(value).isdigit() else None
+
+
+def _video_kbps(video, streams, size, duration):
+    """Débit de la vidéo seule : mesuré, sinon débit total moins les pistes audio."""
+    measured = _stream_kbps(video)
+    if measured or not (size and duration):
+        return measured
+    audio = sum(_stream_kbps(s) or DEFAULT_AUDIO_KBPS for s in streams if s.get('codec_type') == 'audio')
+    return max(int(size * 8 / duration / 1000) - audio, 0)
 
 
 def _list_videos():
@@ -152,11 +179,11 @@ def _scan(lock_file):
             if known.get(path) != key:
                 info = _probe(path)
                 rows.append((path, *key, info['codec'], info['width'], info['height'],
-                             info['duration'], info['has_settings'], info['audio']))
+                             info['duration'], info['has_settings'], info['audio'], info['video_kbps']))
             if index % BATCH_SIZE == 0 or index == len(paths):
                 if rows:
                     with get_db() as db:
-                        db.executemany("INSERT OR REPLACE INTO media_scan VALUES (?,?,?,?,?,?,?,?,?)", rows)
+                        db.executemany("INSERT OR REPLACE INTO media_scan VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
                     rows = []
                 _set_state(index, len(paths))
 
@@ -214,6 +241,9 @@ def _status(row, shared):
         return 'inconnu'
     if row['has_settings']:
         return 'deja_encode'
+    target = TARGET_KBPS.get(resolution_label(row['width'], row['height']))
+    if target and row['video_kbps'] and row['video_kbps'] < target * MIN_SOURCE_RATIO:
+        return 'gain_faible'
     if re.search(DOUBTFUL_SOURCE, name, re.IGNORECASE):
         return 'a_verifier'
     return 'pret'
@@ -253,7 +283,13 @@ def get_report():
             key = _season_key(found[0], found[1])
             season = {'key': key, 'title': found[0], 'number': found[1], 'episode': found[2],
                       'total': len(seasons[key])}
+        expected = EXPECTED_KBPS.get(resolution_label(row['width'], row['height']))
+        gain = None
+        if expected and row['video_kbps'] and row['duration']:
+            gain = max(int((row['video_kbps'] - expected) * 1000 / 8 * row['duration']), 0)
         files.append({
+            'video_mbps': round(row['video_kbps'] / 1000, 1) if row['video_kbps'] else None,
+            'gain': gain,
             'season': season,
             'name': name,
             'folder': folder,

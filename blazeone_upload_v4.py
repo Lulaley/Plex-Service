@@ -1,6 +1,6 @@
 import os, sys, json, subprocess, requests, re, argparse, configparser
 from datetime import datetime
-from release_name import release_name
+from release_name import main_audio_tag, release_name
 
 # === CONFIGURATION ===
 MY_NAME = "BlazeOne"
@@ -231,6 +231,8 @@ class BlazeUpload:
         if self.is_file:
             self.folder_name = os.path.splitext(self.folder_name)[0]  # nom de la release
         self.is_movie = False
+        self.ask = input
+        self.origin = ''   # nom de la release utilisée pour l'encode (exigé par c411)
         self.video_files = []
         self.tech_data = []
         self.tmdb = None
@@ -261,6 +263,8 @@ class BlazeUpload:
             self.source = source_input if source_input else "UNKNOWN"
         else:
             self.source = "FORWARD"
+        if self.work_type in ('1', '2'):
+            self.origin = input("Nom de la release utilisée pour l'encode : ").strip()
         # Demander si on renomme les fichiers/dossiers
         print("\nRenommer les fichiers et dossiers ?")
         print("  1. Oui – règles BlazeOne (défaut)")
@@ -366,34 +370,10 @@ class BlazeUpload:
         return codec_map.get(codec, codec_name.upper() if codec_name else 'N/A')
 
     def _detect_audio_tag(self):
-        """Détecte le codec + canaux audio depuis le premier fichier vidéo trouvé."""
-        CODEC_MAP = {
-            'eac3':   'EAC3',
-            'ac3':    'AC3',
-            'aac':    'AAC',
-            'dts':    'DTS',
-            'truehd': 'TrueHD',
-            'flac':   'FLAC',
-            'mp3':    'MP3',
-            'opus':   'OPUS',
-        }
-        CHANNEL_MAP = {
-            1: '1.0',
-            2: '2.0',
-            6: '5.1',
-            8: '7.1',
-        }
-        # Cherche le premier fichier vidéo
+        """Tag audio du titre, depuis le premier fichier vidéo lisible."""
         for video in self._list_videos():
             try:
-                data = probe(video)
-                # Prend le premier flux audio
-                audio = next((s for s in data['streams'] if s['codec_type'] == 'audio'), None)
-                if audio:
-                    codec = CODEC_MAP.get(audio['codec_name'].lower(), audio['codec_name'].upper())
-                    channels = audio.get('channels', 2)
-                    ch_str = CHANNEL_MAP.get(channels, f'{channels}.0')
-                    return f'{codec}.{ch_str}'
+                return main_audio_tag(probe(video)['streams'])
             except Exception as e:
                 print(f"   ⚠️  Erreur détection audio sur {os.path.basename(video)} : {e}")
         return None
@@ -776,7 +756,7 @@ class BlazeUpload:
                     self.tmdb = {'season': None, 'tv': movie}
                     break
                 print(f"⚠️  Aucun résultat TMDB pour « {title} ».")
-                title = input("🔍 Titre à rechercher sur TMDB (Entrée pour ignorer) : ").strip()
+                title = self.ask("🔍 Titre à rechercher sur TMDB (Entrée pour ignorer) : ").strip()
                 year = None
                 if not title:
                     break
@@ -818,7 +798,7 @@ class BlazeUpload:
                     break
                 else:
                     print(f"⚠️  Aucun résultat TMDB pour « {title} ».")
-                    manual = input("🔍 Titre à rechercher sur TMDB (Entrée pour ignorer) : ").strip()
+                    manual = self.ask("🔍 Titre à rechercher sur TMDB (Entrée pour ignorer) : ").strip()
                     if not manual:
                         break
                     title = manual
@@ -874,6 +854,8 @@ class BlazeUpload:
     Bitrate moyen : ~{avg_v_br} kb/s
     Note          : {note_txt}
     """
+        if self.origin:
+            nfo += f"Release source : {self.origin}\n"
         # Ajout MediaInfo pour chaque fichier vidéo (récursif, fonctionne aussi pour intégrale)
         NFO_MAXLEN = 65000
         EP_MAX = 10
@@ -1059,6 +1041,8 @@ class BlazeUpload:
 
 
         credit = f"[b]Réencodage par :[/b] {MY_NAME}\n" if self.work_type in ('1', '2') else ""
+        if self.origin:
+            credit = f"[b]Release d'origine :[/b] {self.origin}\n" + credit
 
         # --- BRANCHE FILM ---
         if self.is_movie:

@@ -8,9 +8,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const LABELS = {
         pret: 'Prêt',
-        a_verifier: 'À vérifier',
+        a_verifier: 'Source déjà compressée',
         partage: 'Partagé',
         deja_encode: 'Déjà encodé',
+        gain_faible: 'Gain faible',
         sortie_presente: 'Version x265 présente',
         inconnu: 'Inconnu'
     };
@@ -32,9 +33,10 @@ document.addEventListener('DOMContentLoaded', function () {
         const header = element('div', 'encode-item-header');
         header.append(element('strong', 'encode-name', file.name),
             element('span', 'encode-badge ' + file.status, LABELS[file.status]));
-        const bitrate = file.bitrate ? ` · ${file.bitrate} Mbit/s` : '';
+        const bitrate = file.video_mbps ? ` · vidéo ${file.video_mbps} Mbit/s` : '';
+        const gain = file.status === 'pret' && file.gain ? ` · gain estimé ${formatSize(file.gain)}` : '';
         card.append(header,
-            element('p', 'encode-detail', `${formatSize(file.size)} · ${file.resolution}${bitrate}`),
+            element('p', 'encode-detail', `${formatSize(file.size)} · ${file.resolution}${bitrate}${gain}`),
             element('p', 'encode-detail', file.folder),
             element('p', 'encode-detail', `Sortie : ${file.output}`));
         return card;
@@ -95,7 +97,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const files = report.files.filter(f => !filter.value || f.status === filter.value);
         const total = files.reduce((sum, f) => sum + f.size, 0);
-        summary.textContent = `${files.length} fichier(s), ${formatSize(total)}`;
+        const gain = files.filter(f => f.status === 'pret').reduce((sum, f) => sum + (f.gain || 0), 0);
+        summary.textContent = `${files.length} fichier(s), ${formatSize(total)}`
+            + (gain ? `, gain estimé ${formatSize(gain)}` : '');
         const cards = buildCards(files);
         cards.forEach(card => { if (opened.has(card.dataset.key)) card.open = true; });
         list.replaceChildren(...(files.length

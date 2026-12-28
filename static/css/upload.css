@@ -1,0 +1,155 @@
+.upload-wrapper {
+    max-width: 1000px;
+}
+
+.upload-block {
+    padding: clamp(14px, calc(0.672rem + 0.904vw), 24px);
+    margin-bottom: 20px;
+}
+
+.upload-block h2 {
+    color: var(--accent);
+    font-size: 1.2em;
+    margin: 0 0 14px;
+}
+
+.upload-muted {
+    color: var(--text-muted);
+}
+
+.upload-selected {
+    overflow-wrap: anywhere;
+}
+
+.browser {
+    max-height: 340px;
+    overflow-y: auto;
+    background: var(--surface-sunken);
+    border-radius: var(--radius);
+    padding: 6px;
+}
+
+.browser-row {
+    display: flex;
+    gap: 6px;
+}
+
+.browser-entry {
+    flex: 1;
+    text-align: left;
+    background: none;
+    border: none;
+    color: var(--text);
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.browser-entry:hover {
+    background: rgba(255, 153, 0, 0.15);
+}
+
+.browser-choose {
+    background: none;
+    border: 1px solid var(--accent-soft);
+    color: var(--accent);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+
+.upload-form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+}
+
+.upload-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: var(--text-soft);
+    font-size: 0.9em;
+}
+
+.upload-form .wide {
+    grid-column: 1 / -1;
+}
+
+.upload-form input,
+.upload-form select,
+.bbcode textarea {
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 2px solid var(--border-soft);
+    background-color: var(--surface-solid);
+    color: var(--text);
+    font-size: 1em;
+}
+
+.upload-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.upload-button {
+    display: inline-block;
+    background-color: var(--accent);
+    color: var(--on-accent);
+    border: none;
+    padding: 12px 20px;
+    border-radius: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+}
+
+.upload-button:hover {
+    background-color: var(--accent-hover);
+}
+
+.upload-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.upload-button.secondary {
+    background: none;
+    color: var(--accent);
+    border: 1px solid var(--accent-soft);
+}
+
+.preview-files {
+    max-height: 200px;
+    overflow-y: auto;
+    color: var(--text-soft);
+    font-size: 0.9em;
+    overflow-wrap: anywhere;
+}
+
+.bbcode {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.bbcode textarea {
+    width: 100%;
+    font-family: monospace;
+    font-size: 0.85em;
+}
+
+.release {
+    padding: 14px 0;
+    border-bottom: 1px solid var(--border-soft);
+    overflow-wrap: anywhere;
+}
+
+.preview-warnings {
+    color: #ffc266;
+}
