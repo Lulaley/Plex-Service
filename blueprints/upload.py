@@ -11,7 +11,8 @@ from static.Controleur.ControleurLog import write_log
 from static.Controleur.ControleurSeed import start_seed
 from static.Controleur.ControleurEncodeJobs import encoded_list
 from static.Controleur.ControleurUpload import (
-    UploadError, browse, preview, start_create, list_releases, release_file
+    UploadError, MAX_TORRENT_BYTES, browse, preview, start_create, list_releases, release_file,
+    save_tracker_torrent
 )
 
 upload_bp = Blueprint('upload', __name__)
@@ -103,11 +104,10 @@ def upload_file(name, kind):
 @handle_errors("Impossible de démarrer le seed")
 @upload_errors
 def upload_seed():
-    name = (request.get_json(silent=True) or {}).get('name', '')
-    torrent = release_file(name, 'torrent')
-    if not torrent:
-        raise UploadError("Torrent introuvable")
-    # Les données sont à côté du .torrent, dans le dossier .releases
-    if not start_seed(str(uuid.uuid4()), torrent, os.path.dirname(torrent)):
+    upload = request.files.get('torrent')
+    if not upload:
+        raise UploadError("Choisis le .torrent téléchargé sur le tracker")
+    torrent, data_path = save_tracker_torrent(request.form.get('name', ''), upload.read(MAX_TORRENT_BYTES + 1))
+    if not start_seed(str(uuid.uuid4()), torrent, data_path):
         raise UploadError("qBittorrent a refusé le seed, voir les logs")
     return jsonify({'success': True, 'message': 'Seed démarré'})

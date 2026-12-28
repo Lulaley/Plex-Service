@@ -906,7 +906,7 @@ class BlazeUpload:
             parent = os.path.basename(os.path.dirname(file_path))
             filename = os.path.basename(file_path)
             # Remplace toute la ligne Complete name par le format voulu, peu importe le chemin d'origine
-            mediainfo = re.sub(r'^Complete name\s*:\s*.*$', f'Complete name                            : {parent}/{filename}', mediainfo, flags=re.MULTILINE)
+            mediainfo = re.sub(r'^Complete name\s*:\s*.*$', f'Complete name                            : {filename if self.is_file else parent + "/" + filename}', mediainfo, flags=re.MULTILINE)
             block = f"\n================== MediaInfo : {filename} ==================\n" + mediainfo + "\n"
             if nfo_len + len(block) > NFO_MAXLEN:
                 truncated = True

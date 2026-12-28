@@ -1,9 +1,10 @@
 """
 Préparation d'une release depuis le site : présentation BBCode, NFO et .torrent.
 
-Réutilise BlazeUpload (blazeone_upload_v4.py). Les fichiers originaux ne sont jamais
-renommés : la release est composée de liens physiques portant les noms de release,
-dans un dossier ".releases" à côté du dossier média (même disque, aucune copie).
+Réutilise BlazeUpload (blazeone_upload_v4.py). À la création, les vidéos sont rangées
+dans la bibliothèque sous leurs noms de release : un film à la racine du dossier des films,
+un pack dans un dossier au nom de la release. Le .torrent pointe sur ces fichiers.
+Le .torrent, le .nfo et la présentation sont gardés dans ".releases" (même disque).
 """
 import json
 import os
@@ -14,6 +15,7 @@ import threading
 
 from blazeone_upload_v4 import BlazeUpload, VIDEO_EXTENSIONS, probe, read_config, requests
 from release_name import is_french, main_audio_tag, release_name, resolution_label
+from static.Controleur import qbittorrent_client
 from static.Controleur.ControleurConf import ControleurConf
 from static.Controleur.ControleurEncode import _video_kbps
 from static.Controleur.ControleurLog import write_log
@@ -21,6 +23,7 @@ from static.Controleur.ControleurLog import write_log
 LOCK_PATH = os.path.join(tempfile.gettempdir(), 'plex-upload.lock')
 RELEASES_DIR = '.releases'
 TMDB_API = 'https://api.themoviedb.org/3'
+MAX_TORRENT_BYTES = 5 * 1024 * 1024
 # Planchers c411 du débit vidéo (kb/s) par (codec, résolution)
 MIN_KBPS = {('hevc', '1080p'): 1200, ('h264', '1080p'): 2500, ('av1', '1080p'): 800,
             ('hevc', '2160p'): 2800, ('av1', '2160p'): 2200}
@@ -157,6 +160,10 @@ def build_plan(path, options):
     else:
         default = release_name(base, audio, resolution, '') if reencoded else base
     release = _check_name((options.get('release') or '').strip() or default)
+    if job.is_movie and len(videos) == 1:
+        job.is_file = True  # un film seul sort de son dossier
+    elif path == root and not job.is_file:
+        raise UploadError("Choisis un film ou un dossier, pas tout le dossier média")
 
     # Les dossiers qui n'enveloppent qu'une seule vidéo sont aplatis
     per_folder = {}
@@ -182,12 +189,17 @@ def build_plan(path, options):
     if len({target for _, target in files}) != len(files):
         raise UploadError("Deux fichiers auraient le même nom dans la release")
     job.set_release(release)
-    releases = _releases_dir(root)
+    if job.is_file:
+        data_dir = root if job.is_movie else os.path.dirname(videos[0])
+    else:
+        data_dir = os.path.dirname(path)
     return job, {
         'release': release,
         'files': files,
-        'releases_dir': releases,
-        'target': os.path.join(releases, files[0][1] if job.is_file else release),
+        'root': root,
+        'data_dir': data_dir,
+        'releases_dir': _releases_dir(root),
+        'target': os.path.join(data_dir, files[0][1] if job.is_file else release),
         'size': sum(os.path.getsize(video) for video, _ in files),
     }
 
@@ -246,6 +258,7 @@ def preview(path, options):
     job.fetch_tmdb()
     return {
         'release': plan['release'],
+        'destination': plan['data_dir'],
         'files': [{'source': os.path.basename(v), 'target': t} for v, t in plan['files']],
         'size': plan['size'],
         'title': job.tmdb['tv'].get('title') or job.tmdb['tv'].get('name'),
@@ -268,25 +281,50 @@ def _piece_exponent(total_bytes):
     return 24
 
 
+def _moves(plan):
+    """(source, destination) des vidéos qui ne sont pas déjà à leur place."""
+    pairs = [(video, os.path.join(plan['data_dir'], relative)) for video, relative in plan['files']]
+    return [(video, target) for video, target in pairs if video != target]
+
+
+def _write_state(plan, status, error=None):
+    _write(os.path.join(plan['releases_dir'], plan['release'] + '.json'),
+           json.dumps({'status': status, 'error': error, 'data': plan['data_dir']}))
+
+
+def _remove_emptied(folders, root):
+    """Supprime les dossiers vidés par le rangement, s'il n'y reste que des .nfo."""
+    for folder in sorted(set(folders), key=len, reverse=True):
+        while folder.startswith(root + os.sep) and os.path.isdir(folder):
+            names = os.listdir(folder)
+            if not all(n.lower().endswith('.nfo') and os.path.isfile(os.path.join(folder, n)) for n in names):
+                break
+            for name in names:
+                os.remove(os.path.join(folder, name))
+            os.rmdir(folder)
+            folder = os.path.dirname(folder)
+
+
 def _create(job, plan, announce, lock_file):
     releases, release = plan['releases_dir'], plan['release']
     base = os.path.join(releases, release)
-    linked = []
+    moved = []
     try:
-        for video, relative in plan['files']:
-            target = os.path.join(releases, relative)
+        for video, target in _moves(plan):
+            if os.path.exists(target):
+                raise UploadError(f"{os.path.basename(target)} existe déjà")
             os.makedirs(os.path.dirname(target), exist_ok=True)
-            os.link(video, target)
-            linked.append(target)
+            os.rename(video, target)  # même disque : instantané
+            moved.append((video, target))
 
         job.path = plan['target']
-        job.load_tech_data(linked)
+        job.load_tech_data([os.path.join(plan['data_dir'], relative) for _, relative in plan['files']])
         job.fetch_tmdb()
         _write(base + '.bbcode.txt', job.generate_bbcode())
         _write(base + '.nfo', job.generate_nfo())
         subprocess.run(['mktorrent', '-l', str(_piece_exponent(plan['size'])), '-p', '-a', announce,
                         '-o', base + '.torrent', plan['target']], check=True, capture_output=True)
-        _write(base + '.json', json.dumps({'status': 'ready', 'error': None}))
+        _write_state(plan, 'ready')
         write_log(f"Release préparée : {release}")
     except Exception as e:
         # Ne pas journaliser la commande : elle contient l'adresse d'annonce et sa passkey
@@ -299,9 +337,18 @@ def _create(job, plan, announce, lock_file):
         else:
             message = f"Erreur inattendue ({type(e).__name__})"
         write_log(f"Préparation de la release {release} : {message}", "ERROR")
-        for target in linked:  # uniquement les liens créés ici, les originaux restent
-            os.remove(target)
-        _write(base + '.json', json.dumps({'status': 'error', 'error': message}))
+        for video, target in reversed(moved):  # tout revient à sa place
+            os.rename(target, video)
+            folder = os.path.dirname(target)
+            while folder != plan['data_dir'] and not os.listdir(folder):
+                os.rmdir(folder)
+                folder = os.path.dirname(folder)
+        _write_state(plan, 'error', message)
+    else:
+        try:
+            _remove_emptied([os.path.dirname(video) for video, _ in moved], plan['root'])
+        except OSError as e:
+            write_log(f"Ancien dossier non supprimé : {e}", "WARNING")
     finally:
         lock_file.close()
 
@@ -328,10 +375,19 @@ def start_create(path, options):
         raise UploadError("Une release est déjà en cours de préparation")
     try:
         os.makedirs(plan['releases_dir'], exist_ok=True)
-        if os.path.exists(plan['target']) or os.path.exists(os.path.join(plan['releases_dir'], plan['release'] + '.torrent')):
+        moves = _moves(plan)
+        if (os.path.exists(os.path.join(plan['releases_dir'], plan['release'] + '.torrent'))
+                or any(os.path.exists(target) for _, target in moves)):
             raise UploadError("Cette release existe déjà")
-        _write(os.path.join(plan['releases_dir'], plan['release'] + '.json'),
-               json.dumps({'status': 'running', 'error': None}))
+        if moves:
+            # Déplacer un fichier partagé casserait son seed
+            try:
+                shared = {os.path.realpath(f) for f in qbittorrent_client.get_torrent_files()}
+            except Exception:
+                raise UploadError("qBittorrent injoignable : impossible de vérifier les seeds")
+            if any(os.path.realpath(video) in shared for video, _ in moves):
+                raise UploadError("Un de ces fichiers est partagé dans qBittorrent : arrête d'abord le seed")
+        _write_state(plan, 'running')
         threading.Thread(target=_create, args=(job, plan, announce, lock_file), daemon=True).start()
     except OSError as e:
         lock_file.close()
@@ -373,8 +429,46 @@ def list_releases():
                 with open(bbcode_path, encoding='utf-8') as f:
                     bbcode = f.read()
             releases.append({'name': name, 'status': state.get('status'), 'error': state.get('error'),
-                             'bbcode': bbcode, 'folder': folder, 'date': entry.stat().st_mtime})
+                             'bbcode': bbcode, 'folder': state.get('data') or folder, 'date': entry.stat().st_mtime})
     return sorted(releases, key=lambda r: r['date'], reverse=True)
+
+
+def save_tracker_torrent(name, content):
+    """
+    Enregistre le .torrent rendu par le tracker après l'upload, à côté des données de la release.
+    Il est refusé s'il décrit d'autres fichiers que ceux de la release.
+    """
+    from static.Controleur.ControleurTorrent import read_torrent_metadata
+    own = release_file(name, 'torrent')
+    if not own:
+        raise UploadError("Release introuvable")
+    if not content or len(content) > MAX_TORRENT_BYTES:
+        raise UploadError("Fichier .torrent vide ou trop gros")
+    releases = os.path.dirname(own)
+    target = os.path.join(releases, name + '.tracker.torrent')
+    try:
+        with open(os.path.join(releases, name + '.json'), encoding='utf-8') as f:
+            folder = json.load(f).get('data') or releases  # anciennes releases : dans .releases
+    except (OSError, ValueError):
+        folder = releases
+    with open(target + '.tmp', 'wb') as f:
+        f.write(content)
+    try:
+        try:
+            top, files = read_torrent_metadata(target + '.tmp')
+        except Exception:
+            raise UploadError("Ce fichier n'est pas un .torrent lisible")
+        expected, _ = read_torrent_metadata(own)
+        root = os.path.realpath(folder) + os.sep
+        for relative in files:
+            path = os.path.realpath(os.path.join(folder, relative))
+            if top != expected or not path.startswith(root) or not os.path.isfile(path):
+                raise UploadError("Ce .torrent ne correspond pas à cette release")
+    except UploadError:
+        os.remove(target + '.tmp')
+        raise
+    os.replace(target + '.tmp', target)
+    return target, folder
 
 
 def release_file(name, kind):

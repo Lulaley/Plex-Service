@@ -97,7 +97,8 @@ mkdir -p $APP/tmp $APP/data /var/log/plex-service
 ```
 
 Les films et les séries doivent être sur **le même disque** que leur dossier parent : le site y
-crée `.encode_work` (encodages en attente) et `.releases` (liens physiques des releases).
+crée `.encode_work` (encodages en attente) et `.releases` (.torrent, .nfo et présentations). Créer une release range les vidéos dans la
+bibliothèque sous leurs noms de release, et le seed part de là.
 
 ### 3. Annuaire OpenLDAP
 

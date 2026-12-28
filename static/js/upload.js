@@ -15,10 +15,12 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function request(url, body) {
+        const file = body instanceof FormData;  // le navigateur pose alors lui-même le Content-Type
         const options = body === undefined ? {} : {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
-            body: JSON.stringify(body)
+            headers: file ? { 'X-CSRFToken': csrfToken }
+                : { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+            body: file ? body : JSON.stringify(body)
         };
         return fetch(url, options)
             .then(response => response.json())
@@ -101,6 +103,7 @@ document.addEventListener('DOMContentLoaded', function () {
             warnings,
             element('p', '', `Fiche TMDB : ${data.title} · ${(data.size / 1e9).toFixed(1)} Go`),
             element('p', 'upload-muted', `${data.files.length} fichier(s) dans la release`),
+            element('p', 'upload-muted', `Créer le .torrent déplace et renomme les fichiers dans : ${data.destination}`),
             list, bbcodeBox(data.bbcode));
     }
 
@@ -142,14 +145,23 @@ document.addEventListener('DOMContentLoaded', function () {
             link.href = `/upload/file/${encodeURIComponent(release.name)}/${kind}`;
             actions.append(link);
         });
-        const seed = element('button', 'upload-button secondary', 'Démarrer le seed');
-        seed.addEventListener('click', () => {
-            if (!confirm('La release est-elle déjà envoyée sur le tracker ?')) return;
+        const seed = element('button', 'upload-button secondary', 'Seeder avec le .torrent du tracker');
+        // Le tracker rend son propre .torrent après l'upload : c'est lui qu'il faut seeder
+        const picker = element('input', '');
+        picker.type = 'file';
+        picker.accept = '.torrent';
+        picker.addEventListener('change', () => {
+            if (!picker.files.length) return;
+            const body = new FormData();
+            body.append('name', release.name);
+            body.append('torrent', picker.files[0]);
+            picker.value = '';
             seed.disabled = true;
-            request('/upload/seed', { name: release.name })
+            request('/upload/seed', body)
                 .then(data => { seed.textContent = data.message; })
                 .catch(error => { seed.disabled = false; alert(error.message); });
         });
+        seed.addEventListener('click', () => picker.click());
         actions.append(seed);
 
         const details = element('details', '');
