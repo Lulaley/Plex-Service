@@ -278,6 +278,22 @@ def cancel(job_id):
         raise EncodeError("Ce travail n'est ni en attente ni en cours")
 
 
+def _copy_ownership(source, target):
+    """Donne à la sortie les droits de l'original, autant que le compte du service le permet."""
+    stat = os.stat(source)
+    # Toujours inscriptible par le groupe média : release (lien physique) et remplacement
+    os.chmod(target, (stat.st_mode & 0o777) | 0o660)
+    if not hasattr(os, 'chown'):
+        return
+    try:
+        os.chown(target, stat.st_uid, stat.st_gid)
+    except PermissionError:
+        try:  # hors root : seul le groupe peut être repris
+            os.chown(target, -1, stat.st_gid)
+        except PermissionError:
+            write_log(f"Propriétaire non repris pour {target}", "WARNING")
+
+
 def place(job_id):
     """Pose la sortie à côté de l'original, pour la tester dans Plex avant de décider."""
     job = get_job(job_id)
@@ -286,10 +302,7 @@ def place(job_id):
     target = os.path.join(os.path.dirname(job['input']), os.path.basename(job['output']))
     if os.path.exists(target):
         raise EncodeError("Un fichier porte déjà ce nom à côté de l'original")
-    stat = os.stat(job['input'])
-    os.chmod(job['output'], stat.st_mode & 0o777)
-    if hasattr(os, 'chown'):
-        os.chown(job['output'], stat.st_uid, stat.st_gid)  # le service écrit en root
+    _copy_ownership(job['input'], job['output'])
     os.rename(job['output'], target)  # même disque : instantané
     _set(job_id, output=target, status='placed')
 
