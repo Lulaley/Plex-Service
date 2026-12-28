@@ -58,7 +58,7 @@ LANG_MAP = {
 # Associe nom anglais ou code ISO à code pays pour flagcdn
 FLAG_MAP = {
     'fr': 'fr', 'fra': 'fr', 'fre': 'fr', 'french': 'fr',
-    'en': 'us', 'eng': 'us', 'english': 'us',
+    'en': 'gb', 'eng': 'gb', 'english': 'gb',
     'es': 'es', 'spa': 'es', 'spanish': 'es',
     'de': 'de', 'ger': 'de', 'german': 'de',
     'it': 'it', 'ita': 'it', 'italian': 'it',
@@ -205,6 +205,42 @@ def apply_rename_patterns(name):
         flags=re.IGNORECASE
     )
     return new_name
+
+JOURS = ('lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche')
+MOIS = ('janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août',
+        'septembre', 'octobre', 'novembre', 'décembre')
+
+
+def french_date(value):
+    """'2004-11-03' -> 'mercredi 3 novembre 2004'."""
+    try:
+        date = datetime.strptime(value, '%Y-%m-%d')
+    except (TypeError, ValueError):
+        return 'N/A'
+    day = '1er' if date.day == 1 else date.day
+    return f"{JOURS[date.weekday()]} {day} {MOIS[date.month - 1]} {date.year}"
+
+
+def stream_kbps(stream):
+    """Débit d'un flux en kb/s (champ ffprobe, sinon statistique mkvmerge), ou None."""
+    value = stream.get('bit_rate') or (stream.get('tags') or {}).get('BPS')
+    return int(value) // 1000 if str(value).isdigit() else None
+
+
+def french_version(title, release):
+    """VFF, VFQ, VFI ou VF2 d'après le titre de la piste, sinon le nom de la release."""
+    for text in (title or '', release):
+        found = re.search(r'(?<![A-Za-z0-9])(VFF|VFQ|VFI|VF2)(?![A-Za-z0-9])', text, re.IGNORECASE)
+        if found:
+            return found.group(1).upper()
+    return 'Français'
+
+
+def names(people, limit=None):
+    """Noms sans doublon, séparés par des virgules."""
+    found = list(dict.fromkeys(p['name'] for p in people if p.get('name')))
+    return ', '.join(found[:limit]) or 'N/A'
+
 
 def get_duration_str(seconds):
     try:
@@ -909,81 +945,115 @@ class BlazeUpload:
         return 'un', lang_str.title()  # fallback
 
     def generate_bbcode(self):
+        """Présentation BBCode, sur le modèle de celle générée par c411 (ni bannières ni HTML)."""
         if not self.tmdb: return "[center]Erreur TMDB[/center]"
-        s, t = self.tmdb['season'], self.tmdb['tv']
-        ref = self.tech_data[0]
-        v_ref = next(st for st in ref['streams'] if st['codec_type'] == 'video')
-        video_codec_str = self._format_video_codec(v_ref.get('codec_name'))
+        season, t = self.tmdb['season'] or {}, self.tmdb['tv']
+        v_ref = next(st for st in self.tech_data[0]['streams'] if st['codec_type'] == 'video')
 
-        # --- CALCULS DES MOYENNES DE LA SAISON ---
-        all_video_br = []
-        all_global_br = []
+        credits = t.get('credits', {})
+        crew = credits.get('crew', [])
+        cast = names(credits.get('cast', []), 5)
+        countries = names(t.get('production_countries', []))
+        if countries == 'N/A':
+            countries = ', '.join(t.get('origin_country', [])) or 'N/A'
+        note = f"{t.get('vote_average', 0):.1f}/10"
+        durations = [float(d['format'].get('duration', 0)) for d in self.tech_data if d['format'].get('duration')]
+        minutes = int(sum(durations) / len(durations) // 60) if durations else 0
+        duration = f"{minutes // 60}h{minutes % 60:02d}min" if minutes >= 60 else f"{minutes}min"
 
+        if self.is_movie:
+            title = t.get('title', '')
+            year = (t.get('release_date') or 'N/A')[:4]
+            heading = []
+            poster = t.get('poster_path') or ''
+            overview = t.get('overview')
+            infos = [('Titre original', t.get('original_title') or title),
+                     ('Pays', countries),
+                     ('Genres', names(t.get('genres', []))),
+                     ('Date de sortie', french_date(t.get('release_date'))),
+                     ('Durée', duration),
+                     None,
+                     ('Réalisateur(s)', names(c for c in crew if c.get('job') == 'Director')),
+                     ('Scénariste(s)', names((c for c in crew if c.get('department') == 'Writing'), 3)),
+                     ('Acteurs', cast),
+                     ('Note des spectateurs', note)]
+        else:
+            title = t.get('name', '')
+            first_air = t.get('first_air_date') or ''
+            poster = season.get('poster_path') or t.get('poster_path') or ''
+            overview = season.get('overview') or t.get('overview')
+            infos = [('Titre original', t.get('original_name') or title),
+                     ('Pays', countries),
+                     ('Genres', names(t.get('genres', [])))]
+            if self.is_integrale:
+                year = first_air[:4] or 'N/A'
+                last_year = (t.get('last_air_date') or first_air)[:4]
+                if last_year and last_year != year:
+                    year = f"{year} – {last_year}"
+                heading = ['Intégrale']
+                infos += [('Nombre de saisons', t.get('number_of_seasons', '?')),
+                          ('Nombre d\'épisodes', t.get('number_of_episodes', len(self.tech_data)))]
+            else:
+                year = (season.get('air_date') or first_air)[:4] or 'N/A'
+                heading = [f"Saison {season.get('season_number', 1)}"]
+                infos += [('Date de sortie', french_date(season.get('air_date') or first_air))]
+            infos += [('Durée par épisode', duration),
+                      None,
+                      ('Créateur(s)', names(t.get('created_by', []))),
+                      ('Acteurs', cast),
+                      ('Note des spectateurs', note)]
+
+        def lines(pairs):
+            return '\n'.join('' if pair is None else f"{pair[0]} : [i]{pair[1]}[/i]" for pair in pairs)
+
+        # --- TECHNIQUE (moyennes sur tous les fichiers) ---
+        video_rates, sizes = [], [os.path.getsize(f) for f in self.video_files]
         for data in self.tech_data:
-            # Global (Format)
-            g_br = data['format'].get('bit_rate')
-            if g_br: all_global_br.append(int(g_br))
+            video = next((st for st in data['streams'] if st['codec_type'] == 'video'), {})
+            rate = stream_kbps(video)
+            if not rate and data['format'].get('bit_rate'):
+                # Débit vidéo absent : débit total moins les pistes audio
+                sounds = sum(stream_kbps(a) or 224 for a in data['streams'] if a['codec_type'] == 'audio')
+                rate = int(data['format']['bit_rate']) // 1000 - sounds
+            if rate:
+                video_rates.append(rate)
 
-            # Vidéo (Stream)
-            v_stream = next((st for st in data['streams'] if st['codec_type'] == 'video'), None)
-            if v_stream and v_stream.get('bit_rate'):
-                all_video_br.append(int(v_stream['bit_rate']))
-            elif g_br:
-                # Si le bitrate vidéo n'est pas ds le stream, on estime : Global - Audios
-                audios_br = sum(int(a.get('bit_rate', 224000)) for a in data['streams'] if a['codec_type'] == 'audio')
-                all_video_br.append(int(g_br) - audios_br)
-
-        avg_video_kbps = (sum(all_video_br) // len(all_video_br) // 1000) if all_video_br else "2200"
-        avg_global_kbps = (sum(all_global_br) // len(all_global_br) // 1000) if all_global_br else "N/A"
-
-        # --- DÉTECTION HDR ---
         hdr_tags = []
-        color_transfer = v_ref.get('color_transfer', '')
         side_data = v_ref.get('side_data_list', [])
-        is_dv       = any('dovi' in str(sd.get('side_data_type', '')).lower() for sd in side_data)
-        is_hdr10p   = any('2094' in str(sd.get('side_data_type', '')) for sd in side_data)
-        is_hdr10    = color_transfer == 'smpte2084'
-        is_hlg      = color_transfer == 'arib-std-b67'
-        if is_dv:     hdr_tags.append('Dolby Vision')
-        if is_hdr10p: hdr_tags.append('HDR10+')
-        if is_hdr10:  hdr_tags.append('HDR10')
-        if is_hlg:    hdr_tags.append('HLG')
-        hdr_str = ' / '.join(hdr_tags)
+        if any('dovi' in str(sd.get('side_data_type', '')).lower() for sd in side_data): hdr_tags.append('Dolby Vision')
+        if any('2094' in str(sd.get('side_data_type', '')) for sd in side_data): hdr_tags.append('HDR10+')
+        if v_ref.get('color_transfer') == 'smpte2084': hdr_tags.append('HDR10')
+        if v_ref.get('color_transfer') == 'arib-std-b67': hdr_tags.append('HLG')
 
-        size_gb = sum(os.path.getsize(f) for f in self.video_files) / (1024**3)
+        lowered = self.folder_name.lower()
+        codec = v_ref.get('codec_name')
+        if codec == 'hevc':
+            codec_str = 'x265' if 'x265' in lowered else 'HEVC'
+        elif codec == 'h264':
+            codec_str = 'x264' if 'x264' in lowered else 'AVC'
+        else:
+            codec_str = self._format_video_codec(codec)
 
-        cast_list = (s or {}).get('credits', {}).get('cast', [])[:4]
-        cast_imgs = " ".join([
-            f"[img]https://image.tmdb.org/t/p/w138_and_h175_face{a['profile_path']}[/img]"
-            for a in cast_list if a.get('profile_path')
-        ])
+        technique = [('Source', 'Inconnue' if self.source == 'UNKNOWN' else self._guess_source_tag()),
+                     ('Résolution', resolution_label(v_ref))]
+        if hdr_tags:
+            technique.append(('HDR', ' / '.join(hdr_tags)))
+        technique += [('Codec vidéo', codec_str),
+                      ('Débit vidéo', f"{sum(video_rates) // len(video_rates)} kb/s" if video_rates else 'N/A'),
+                      ('Conteneur', os.path.splitext(self.video_files[0])[1].lstrip('.').upper())]
 
-        # Durée moyenne par épisode
-        durations = [float(ep['format'].get('duration', 0)) for ep in self.tech_data if ep['format'].get('duration')]
-        avg_secs  = sum(durations) / len(durations) if durations else 0
-        avg_min   = round(avg_secs / 60)
-        duree_str = f"environ {avg_min} minutes"
+        def table(header, rows):
+            head = ''.join(f"[th]{cell}[/th]" for cell in header)
+            body = ''.join('[tr]' + ''.join(f"[td]{cell}[/td]" for cell in row) + '[/tr]' for row in rows)
+            return f"[table][tr]{head}[/tr]{body}[/table]"
 
-        # Année de première diffusion
-        first_air = t.get('first_air_date', '')
-        year = first_air[:4] if first_air else 'N/A'
+        def flag(code):
+            return f"[img=20x15]https://flagcdn.com/20x15/{code}.png[/img] " if code else ''
 
-        # Numéro de saison
-        season_num = str((s or {}).get('season_number', 1)).zfill(2)
-
-        # Date de sortie de la saison (premier épisode)
-        season_air = (s or {}).get('air_date', first_air)
-
-        # Résolution
-        res_str = resolution_label(v_ref)
-
-        # Source depuis le nom du dossier
-        src_tag = self._guess_source_tag()
-
-        # Reformatage tables avec IDs séquentiels et [img=20x15] dans la cellule Langue
-        audio_rows_final = []
-        for i, a in enumerate([st for st in ref['streams'] if st['codec_type'] == 'audio'], start=1):
-            track_id   = a.get('index', i)
+        streams = self.tech_data[0]['streams']
+        audio_rows = []
+        for i, a in enumerate((st for st in streams if st['codec_type'] == 'audio'), start=1):
+            track_id = a.get('index', i)
             if track_id in self._unknown_lang_cache:
                 flag_code, lang_name = self._unknown_lang_cache[track_id]
             else:
@@ -991,212 +1061,65 @@ class BlazeUpload:
                 lang_code = '' if lang_code in ('und', 'mul', 'other') else lang_code
                 lang_name = LANG_MAP.get(lang_code, 'Inconnu') if lang_code else 'Inconnu'
                 flag_code = (FLAG_MAP.get(lang_code) or FLAG_MAP.get(lang_code[:2])) if lang_code else None
-            codec      = a['codec_name'].upper().replace('E-AC3', 'EAC3')
-            channels   = a.get('channels', 2)
-            ch_display = "5.1" if channels == 6 else "7.1" if channels == 8 else f"{channels}.0"
-            br         = int(a.get('bit_rate', 0)) // 1000 if a.get('bit_rate') else "N/A"
-            flag       = f"[img=20x15]https://flagcdn.com/20x15/{flag_code}.png[/img] " if flag_code else ""
-            audio_rows_final.append(
-                f"[tr][td]{i}[/td][td]{flag}{lang_name}[/td][td]{ch_display}[/td][td]{codec}[/td][td]{br} kb/s[/td][/tr]"
-            )
-        audio_header_final = "[tr][th]#[/th][th]Langue[/th][th]Canaux[/th][th]Codec[/th][th]Bitrate[/th][/tr]"
-        audio_tbl = "[table]" + audio_header_final + "".join(audio_rows_final) + "[/table]"
+            if lang_name == 'Français':
+                lang_name = french_version((a.get('tags') or {}).get('title'), self.folder_name)
+            channels = a.get('channels', 2)
+            rate = stream_kbps(a)
+            sample = a.get('sample_rate')
+            audio_rows.append((i, flag(flag_code) + lang_name,
+                               '5.1' if channels == 6 else '7.1' if channels == 8 else f"{channels}.0",
+                               a['codec_name'].upper().replace('E-AC3', 'EAC3'),
+                               f"{rate} kb/s" if rate else 'N/A',
+                               f"{int(sample) / 1000:.1f} kHz" if sample else 'N/A'))
 
-        subs_rows_final = []
-        for i, sub in enumerate([st for st in ref['streams'] if st['codec_type'] == 'subtitle'], start=1):
-            lang_code  = sub.get('tags', {}).get('language', '').lower()
-            title      = sub.get('tags', {}).get('title', '').lower()
-            lang_guess = guess_subtitle_lang(lang_code, title)
-            lang_name  = LANG_MAP.get(lang_guess, LANG_MAP.get(lang_code, title.title() or 'Inconnu'))
-            flag_code  = FLAG_MAP.get(lang_guess, FLAG_MAP.get(lang_code, 'fr'))
-            flag       = f"[img=20x15]https://flagcdn.com/20x15/{flag_code}.png[/img]"
-            sub_type   = "Forcé" if (sub.get('disposition', {}).get('forced') == 1 or "forced" in title) else "SDH" if "sdh" in title else "FULL"
-            subs_rows_final.append(
-                f"[tr][td]{i}[/td][td]{flag} {lang_name}[/td][td]SRT[/td][td]{sub_type}[/td][/tr]"
-            )
-        subs_header_final = "[tr][th]#[/th][th]Langue[/th][th]Format[/th][th]Type[/th][/tr]"
-        if subs_rows_final:
-            subs_tbl = "[table]" + subs_header_final + "".join(subs_rows_final) + "[/table]"
-        else:
+        sub_rows = []
+        for i, sub in enumerate((st for st in streams if st['codec_type'] == 'subtitle'), start=1):
+            lang_code = sub.get('tags', {}).get('language', '').lower()
+            sub_title = sub.get('tags', {}).get('title', '').lower()
+            guess = guess_subtitle_lang(lang_code, sub_title)
+            lang_name = LANG_MAP.get(guess, LANG_MAP.get(lang_code, sub_title.title() or 'Inconnu'))
+            flag_code = FLAG_MAP.get(guess, FLAG_MAP.get(lang_code, 'fr'))
+            kind = ('Forcé' if sub.get('disposition', {}).get('forced') == 1 or 'forced' in sub_title
+                    else 'SDH' if 'sdh' in sub_title else 'FULL')
+            sub_format = {'hdmv_pgs_subtitle': 'PGS', 'ass': 'ASS', 'dvd_subtitle': 'VOBSUB'}.get(sub.get('codec_name'), 'SRT')
+            sub_rows.append((i, flag(flag_code) + lang_name, sub_format, kind))
+        if not sub_rows:
             if self.hardcoded_subs is None:
                 ans = input("\n⚠️  Aucun sous-titre détecté. Sous-titres incrustés (hardcoded) ? [o/N] : ").strip().lower()
                 if ans in ('o', 'oui', 'y', 'yes'):
-                    lang_hc = input("   Langue des sous-titres incrustés (ex: VOSTFR, Français, Anglais) [VOSTFR] : ").strip() or "VOSTFR"
-                    self.hardcoded_subs = lang_hc
+                    self.hardcoded_subs = input("   Langue des sous-titres incrustés (ex: VOSTFR, Français, Anglais) [VOSTFR] : ").strip() or "VOSTFR"
                 else:
                     self.hardcoded_subs = False
             if self.hardcoded_subs:
-                hc_code, hc_name = self._resolve_hc_lang(self.hardcoded_subs)
-                hc_flag = f"[img=20x15]https://flagcdn.com/20x15/{hc_code}.png[/img]"
-                hc_row  = f"[tr][td]1[/td][td]{hc_flag} {hc_name}[/td][td]Incrustés[/td][td]Incrustés[/td][/tr]"
-                subs_tbl = "[table]" + subs_header_final + hc_row + "[/table]"
-            else:
-                subs_tbl = "Aucun"
+                code, name = self._resolve_hc_lang(self.hardcoded_subs)
+                sub_rows.append((1, flag(code) + name, 'Incrustés', 'Incrustés'))
 
-        # Section sous-titres complète (vide si aucun sous-titre)
-        subs_section = (
-            f"\n[img]https://i.ibb.co/fdsqChxh/bann-V2-Sous-titres.png[/img]\n{subs_tbl}"
-            if subs_tbl != "Aucun" else ""
-        )
-
-
-        credit = f"[b]Réencodage par :[/b] {MY_NAME}\n" if self.work_type in ('1', '2') else ""
+        # --- RELEASE ---
+        if self.work_type in ('1', '2'):
+            team = MY_NAME
+        else:
+            found = re.search(r'-([^-.\s]+)$', self.folder_name)
+            team = found.group(1) if found else 'N/A'
+        release = [('Release', self.folder_name), ('Team', team)]
         if self.origin:
-            credit = f"[b]Release d'origine :[/b] {self.origin}\n" + credit
+            release.append(('Release d\'origine', self.origin))  # exigée par c411
+        release += [('Taille totale', f"{sum(sizes) / 1024**3:.1f}".replace('.', ',') + ' Go'),
+                    ('Nombre de fichier(s)', len(self.video_files))]
 
-        # --- BRANCHE FILM ---
-        if self.is_movie:
-            crew = t.get('credits', {}).get('crew', [])
-            directors = ", ".join(c['name'] for c in crew if c.get('job') == 'Director') or "N/A"
-            cast_list = t.get('credits', {}).get('cast', [])[:4]
-            cast_imgs = " ".join(f"[img]https://image.tmdb.org/t/p/w138_and_h175_face{a['profile_path']}[/img]"
-                                 for a in cast_list if a.get('profile_path'))
-            return f"""[h1]{t['title']}[/h1]
+        sections = [
+            ('Informations', lines(infos)),
+            ('Synopsis', overview or 'Aucun résumé disponible.'),
+            ('Informations techniques', lines(technique)),
+            ('Langue(s)', table(('#', 'Langue', 'Canaux', 'Codec', 'Bitrate', 'Sample Rate'), audio_rows)),
+        ]
+        if sub_rows:
+            sections.append(('Sous-titre(s)', table(('#', 'Langue', 'Format', 'Type'), sub_rows)))
+        sections.append(('Release', lines(release)))
 
-[h2]({(t.get('release_date') or 'N/A')[:4]})[/h2]
-
-[img]https://image.tmdb.org/t/p/w500{t.get('poster_path') or ''}[/img]
-[img]https://i.ibb.co/B9jPtZm/bann-V2-Informations.png[/img]
-[b]Pays :[/b] {", ".join(t.get('origin_country') or [c['iso_3166_1'] for c in t.get('production_countries', [])])}
-[b]Genres :[/b] {", ".join(g['name'] for g in t.get('genres', []))}
-[b]Date de sortie :[/b] {t.get('release_date') or 'N/A'}
-[b]Durée :[/b] {get_duration_str(ref['format'].get('duration'))}
-[b]Réalisateur(s) :[/b] {directors}
-[b]Acteur(s) :[/b] {", ".join(a['name'] for a in cast_list)}
-[b]Note TMDB :[/b] {t.get('vote_average', 0):.1f}/10
-[b]TMDB :[/b] [url=https://www.themoviedb.org/movie/{t['id']}]Fiche du Film[/url]
-
-[img]https://i.ibb.co/pBLqCDXV/bann-V2-Synopsis.png[/img]
-{t.get('overview') or "Aucun résumé disponible."}
-{cast_imgs}
-
-[img]https://i.ibb.co/Kj06VQx1/bann-V2-D-tails-techniques.png[/img]
-[b]Source :[/b] {"Inconnue" if self.source == "UNKNOWN" else src_tag}
-[b]Résolution :[/b] {res_str}{(' ' + hdr_str) if hdr_str else ''}
-[b]Codec Vidéo :[/b] {video_codec_str}
-[b]Débit vidéo :[/b] ~ {avg_video_kbps} kb/s
-[img]https://i.ibb.co/C3P9x3XQ/bann-V2-Langues.png[/img]
-{audio_tbl}
-{subs_section}
-
-[b]Débit Global :[/b] ~ {avg_global_kbps} kb/s
-[img]https://i.ibb.co/h1dZ4f3c/bann-V2-T-l-chargement.png[/img]
-[b]Source / Release :[/b] {self.source}
-{credit}[b]Poids Total :[/b] {size_gb:.2f} GiB
-Bannières de prez par [url=https://c411.org/user/barthe]barthe[/url]"""
-
-        # --- BRANCHE INTÉGRALE ---
-        if self.is_integrale:
-            cast_list  = t.get('credits', {}).get('cast', [])[:4]
-            cast_imgs  = " ".join([
-                f"[img]https://image.tmdb.org/t/p/w138_and_h175_face{a['profile_path']}[/img]"
-                for a in cast_list if a.get('profile_path')
-            ])
-            first_air  = t.get('first_air_date', '')
-            year       = first_air[:4] if first_air else 'N/A'
-            last_air   = t.get('last_air_date', '') or first_air
-            last_year  = last_air[:4] if last_air else year
-            period_str = year if year == last_year else f"{year} – {last_year}"
-            nb_saisons = t.get('number_of_seasons', '?')
-            nb_eps     = t.get('number_of_episodes', len(self.tech_data))
-            overview   = t.get('overview') or "Aucun résumé disponible."
-            poster     = t.get('poster_path', '') or ''
-            src_tag    = self._guess_source_tag()
-            durations  = [float(ep['format'].get('duration', 0)) for ep in self.tech_data if ep['format'].get('duration')]
-            avg_min    = round((sum(durations) / len(durations) / 60)) if durations else 0
-            duree_str  = f"environ {avg_min} minutes"
-            size_gb    = sum(os.path.getsize(f) for f in self.video_files) / (1024**3)
-            # Affichage source :
-            if self.source == "UNKNOWN":
-                src_display = "Inconnue"
-            else:
-                src_display = src_tag
-            bb = f"""[h1]{t['name']}[/h1]
-
-[h2]({period_str})[/h2]
-
-[h2]Intégrale[/h2]
-
-[img]https://image.tmdb.org/t/p/w500{poster}[/img]
-[img]https://i.ibb.co/B9jPtZm/bann-V2-Informations.png[/img]
-[b]Pays :[/b] {", ".join(t.get('origin_country', []))}
-[b]Genres :[/b] {", ".join([g['name'] for g in t.get('genres', [])])}
-[b]Nombre de saisons :[/b] {nb_saisons}
-[b]Nombre d'épisodes :[/b] {nb_eps}
-[b]Durée :[/b] {duree_str}
-[b]Créateur(s) :[/b] {", ".join([c['name'] for c in t.get('created_by', [])]) or "N/A"}
-[b]Acteur(s) :[/b] {", ".join([a['name'] for a in cast_list])}
-[b]Note TMDB :[/b] {t.get('vote_average', 0):.1f}/10
-[b]TMDB :[/b] [url=https://www.themoviedb.org/tv/{t['id']}]Fiche de la Série TV[/url]
-
-
-
-[img]https://i.ibb.co/pBLqCDXV/bann-V2-Synopsis.png[/img]
-{overview}
-{cast_imgs}
-
-
-
-[img]https://i.ibb.co/Kj06VQx1/bann-V2-D-tails-techniques.png[/img]
-[b]Source :[/b] {src_display}
-[b]Résolution :[/b] {res_str}{(' ' + hdr_str) if hdr_str else ''}
-[b]Codec Vidéo :[/b] {video_codec_str}
-[b]Débit vidéo :[/b] ~ {avg_video_kbps} kb/s
-[img]https://i.ibb.co/C3P9x3XQ/bann-V2-Langues.png[/img]
-{audio_tbl}
-{subs_section}
-
-[b]Débit Global :[/b] ~ {avg_global_kbps} kb/s
-[img]https://i.ibb.co/h1dZ4f3c/bann-V2-T-l-chargement.png[/img]
-[b]Source / Release :[/b] {self.source}
-{credit}[b]Nombre de fichier(s) :[/b] {len(self.tech_data)}
-[b]Poids Total :[/b] {size_gb:.2f} GiB
-Bannières de prez par [url=https://c411.org/user/barthe]barthe[/url]"""
-            return bb
-
-        # --- BRANCHE SAISON UNIQUE (code existant) ---
-        bb = f"""[h1]{t['name']}[/h1]
-
-[h2]({year})[/h2]
-
-[h2]Saison {season_num}[/h2]
-
-[img]https://image.tmdb.org/t/p/w500{s.get('poster_path') or t.get('poster_path')}[/img]
-[img]https://i.ibb.co/B9jPtZm/bann-V2-Informations.png[/img]
-[b]Pays :[/b] {", ".join(t.get('origin_country', []))}
-[b]Genres :[/b] {", ".join([g['name'] for g in t.get('genres', [])])}
-[b]Date de sortie :[/b] {season_air}
-[b]Durée :[/b] {duree_str}
-[b]Réalisateur(s) :[/b] {", ".join([c['name'] for c in t.get('created_by', [])]) or "N/A"}
-[b]Acteur(s) :[/b] {", ".join([a['name'] for a in cast_list])}
-[b]Note TMDB :[/b] {t.get('vote_average', 0):.1f}/10
-[b]TMDB :[/b] [url=https://www.themoviedb.org/tv/{t['id']}]Fiche de la Série TV[/url]
-
-
-
-[b]Créateur(s) :[/b] {", ".join([c['name'] for c in t.get('created_by', [])]) or "N/A"}
-[img]https://i.ibb.co/pBLqCDXV/bann-V2-Synopsis.png[/img]
-{s.get('overview') or t.get('overview') or "Aucun résumé disponible."}
-{cast_imgs}
-
-
-
-[img]https://i.ibb.co/Kj06VQx1/bann-V2-D-tails-techniques.png[/img]
-[b]Source :[/b] {src_tag}
-[b]Résolution :[/b] {res_str}{(' ' + hdr_str) if hdr_str else ''}
-[b]Codec Vidéo :[/b] {video_codec_str}
-[b]Débit vidéo :[/b] ~ {avg_video_kbps} kb/s
-[img]https://i.ibb.co/C3P9x3XQ/bann-V2-Langues.png[/img]
-{audio_tbl}
-{subs_section}
-
-[b]Débit Global :[/b] ~ {avg_global_kbps} kb/s
-[img]https://i.ibb.co/h1dZ4f3c/bann-V2-T-l-chargement.png[/img]
-[b]Source / Release :[/b] {self.source}
-{credit}[b]Nombre de fichier(s) :[/b] {len(self.tech_data)}
-[b]Poids Total :[/b] {size_gb:.2f} GiB
-Bannières de prez par [url=https://c411.org/user/barthe]barthe[/url]"""
-        return bb
+        head = '\n\n\n\n'.join([f"[h1]{title}[/h1]", f"[h3]({year})[/h3]" + ''.join(f"\n\n[h3]{h}[/h3]" for h in heading)])
+        parts = [f"{head}\n\n[img]https://image.tmdb.org/t/p/w500{poster}[/img]"]
+        parts += [f"[h3]{name}[/h3]\n\n{content}" for name, content in sections]
+        return '[center]\n\n' + '\n\n[hr]\n\n\n\n'.join(parts) + '[/center]'
 
     def _resolve_unknown_audio_langs(self):
         """Avant la génération du BBCode, vérifie et confirme la langue de chaque piste audio."""
