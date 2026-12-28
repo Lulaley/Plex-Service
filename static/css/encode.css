@@ -152,3 +152,10 @@
     width: 100%;
     border-radius: var(--radius-sm);
 }
+
+.encode-progress {
+    width: 100%;
+    height: 14px;
+    margin-top: 10px;
+    accent-color: var(--accent);
+}

@@ -108,17 +108,40 @@ document.addEventListener('DOMContentLoaded', function () {
         return nodes;
     }
 
+    function formatRemaining(seconds) {
+        const hours = Math.floor(seconds / 3600);
+        const minutes = Math.ceil((seconds % 3600) / 60);
+        return hours ? `${hours} h ${String(minutes).padStart(2, '0')}` : `${minutes} min`;
+    }
+
+    // Barre de l'étape en cours : encodage, puis comparaison
+    function progressBar(progress) {
+        const bar = element('progress', 'encode-progress');
+        bar.max = 100;
+        let text = 'Préparation…';
+        if (progress && progress.phase) {
+            const step = progress.phase.match(/(\d+)\/(\d+)/);
+            if (step) bar.value = step[1] / step[2] * 100;
+            text = progress.phase.charAt(0).toUpperCase() + progress.phase.slice(1);
+        } else if (progress) {
+            bar.value = progress.percent;
+            text = `Encodage ${progress.percent} % · vitesse ${progress.speed}`
+                + (progress.remaining === null ? '' : ` · reste environ ${formatRemaining(progress.remaining)}`);
+        }
+        bar.setAttribute('aria-label', text);
+        return [bar, element('p', 'encode-detail', text)];
+    }
+
     function jobCard(job) {
         const STATES = { queued: 'En attente', running: 'En cours', done: 'À valider', placed: 'À côté de l\'original',
             replaced: 'Remplacé', rejected: 'Rejeté', cancelled: 'Annulé', error: 'Échec' };
         const card = element('div', 'encode-item card');
         card.dataset.job = job.id;
         const header = element('div', 'encode-item-header');
-        const progress = !job.progress ? '' : job.progress.phase ? ` : ${job.progress.phase}`
-            : ` ${job.progress.percent} % (${job.progress.speed})`;
         header.append(element('strong', 'encode-name', job.output || job.name),
-            element('span', 'encode-badge ' + job.status, STATES[job.status] + progress));
+            element('span', 'encode-badge ' + job.status, STATES[job.status]));
         card.append(header, element('p', 'encode-detail', `Source : ${job.name}`));
+        if (job.status === 'running') card.append(...progressBar(job.progress));
         if (job.error) card.append(element('p', 'encode-advice', job.error));
         const waiting = job.status === 'done' || job.status === 'placed';
         if (waiting && job.info) {

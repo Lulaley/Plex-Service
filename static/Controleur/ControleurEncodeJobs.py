@@ -189,8 +189,15 @@ def _progress(job):
             values = dict(line.strip().split('=', 1) for line in f.read()[-600:].splitlines() if '=' in line)
         with get_db() as db:
             row = db.execute("SELECT duration FROM media_scan WHERE path = ?", (job['input'],)).fetchone()
-        percent = int(int(values['out_time_us']) / 1e6 / row['duration'] * 100)
-        return {'percent': min(percent, 99), 'speed': values.get('speed', '')}
+        done = int(values['out_time_us']) / 1e6
+        percent = int(done / row['duration'] * 100)
+        speed = values.get('speed', '').strip()
+        try:
+            # "1.3x" : secondes de film encodées par seconde
+            remaining = int(max(row['duration'] - done, 0) / float(speed.rstrip('x')))
+        except (ValueError, ZeroDivisionError):
+            remaining = None
+        return {'percent': min(percent, 99), 'speed': speed, 'remaining': remaining}
     except (OSError, KeyError, ValueError, TypeError, ZeroDivisionError):
         return None
 
