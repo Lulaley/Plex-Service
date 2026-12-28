@@ -24,6 +24,11 @@
         <input type="hidden" id="csrf-token" name="csrf_token" value="{{ csrf_token() }}"/>
 
         <section class="upload-block card">
+            <h2>Encodés par le site</h2>
+            <div id="encoded"></div>
+        </section>
+
+        <section class="upload-block card">
             <h2>1. Choisir un film ou un dossier</h2>
             <p id="current-path" class="upload-muted"></p>
             <div id="browser" class="browser"></div>

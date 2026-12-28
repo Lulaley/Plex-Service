@@ -9,6 +9,7 @@ from static.Controleur.ControleurDroits import superadmin_required
 from static.Controleur.ControleurErrors import handle_errors
 from static.Controleur.ControleurLog import write_log
 from static.Controleur.ControleurSeed import start_seed
+from static.Controleur.ControleurEncodeJobs import encoded_list
 from static.Controleur.ControleurUpload import (
     UploadError, browse, preview, start_create, list_releases, release_file
 )
@@ -38,6 +39,14 @@ def _form():
 def upload_page():
     session['from_index'] = False
     return render_template('upload.html')
+
+
+@upload_bp.route('/upload/encoded')
+@login_required
+@superadmin_required
+@handle_errors("Impossible de lister les encodages")
+def upload_encoded():
+    return jsonify({'success': True, 'entries': encoded_list()})
 
 
 @upload_bp.route('/upload/browse')

@@ -44,6 +44,7 @@ document.addEventListener('DOMContentLoaded', function () {
         selected = path;
         byId('selected-path').textContent = path;
         byId('release').value = '';
+        byId('origin').value = '';
         byId('preview').replaceChildren();
         previewButton.disabled = false;
         createButton.disabled = true;
@@ -174,6 +175,33 @@ document.addEventListener('DOMContentLoaded', function () {
             .catch(error => { status.textContent = error.message; });
     }
 
+    // Encodages du site : un clic préremplit le formulaire
+    function loadEncoded() {
+        request('/upload/encoded')
+            .then(data => {
+                const rows = data.entries.map(entry => {
+                    const row = element('div', 'encoded-row');
+                    const count = entry.total > 1 || entry.encoded > 1
+                        ? `${entry.encoded} épisode(s) encodé(s) sur ${entry.total}` : 'Film';
+                    const text = element('div', '');
+                    text.append(element('strong', '', entry.label), element('p', 'upload-muted', count));
+                    const prepare = element('button', 'upload-button secondary', 'Préparer');
+                    prepare.addEventListener('click', () => {
+                        select(entry.path);
+                        byId('work-type').value = '1';
+                        byId('origin').value = entry.origin;
+                        previewButton.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    });
+                    row.append(text, prepare);
+                    return row;
+                });
+                byId('encoded').replaceChildren(...(rows.length ? rows
+                    : [element('p', 'empty-state', 'Aucun encodage testé ou validé pour le moment')]));
+            })
+            .catch(error => { byId('encoded').textContent = error.message; });
+    }
+
+    loadEncoded();
     open();
     loadReleases();
 });

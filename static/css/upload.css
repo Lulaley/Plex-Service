@@ -153,3 +153,17 @@
 .preview-warnings {
     color: #ffc266;
 }
+
+.encoded-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border-soft);
+    overflow-wrap: anywhere;
+}
+
+.encoded-row p {
+    margin: 4px 0 0;
+}

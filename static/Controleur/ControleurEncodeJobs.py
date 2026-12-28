@@ -7,6 +7,7 @@ du dossier média, invisible de Plex. L'original n'est supprimé que sur validat
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -15,7 +16,7 @@ import encode_series_v5 as encoder
 from static.Controleur import qbittorrent_client
 from static.Controleur.ControleurCompare import SAMPLES, compare
 from static.Controleur.ControleurDatabase import get_db
-from static.Controleur.ControleurEncode import _video_kbps, get_report
+from static.Controleur.ControleurEncode import _episode, _video_kbps, get_report
 from static.Controleur.ControleurLog import write_log
 from static.Controleur.ControleurUpload import _root_of
 
@@ -210,6 +211,48 @@ def list_jobs():
         'progress': _progress(job) if job['status'] == 'running' else None,
     } for job in rows]
     return {'jobs': jobs, 'worker': bool(seen and time.time() - seen['seen'] < HEARTBEAT_TIMEOUT)}
+
+
+def _count_videos(folder):
+    return sum(name.lower().endswith(('.mkv', '.mp4', '.avi'))
+               for _, _, files in os.walk(folder) for name in files)
+
+
+def encoded_list():
+    """
+    Encodages validés ou en cours de test, regroupés par film ou par saison,
+    avec de quoi préremplir la page Upload.
+    """
+    ensure_tables()
+    with get_db() as db:
+        rows = [dict(r) for r in db.execute(
+            "SELECT input, output FROM encode_jobs WHERE status IN ('placed', 'replaced') ORDER BY id DESC")]
+
+    groups = {}
+    for job in rows:
+        if not (job['output'] and os.path.isfile(job['output'])):
+            continue
+        found = _episode(os.path.basename(job['input']))
+        key = (found[0].lower(), found[1]) if found else job['output']
+        group = groups.setdefault(key, {'season': found[:2] if found else None, 'jobs': {}})
+        group['jobs'].setdefault(job['output'], job['input'])
+
+    entries = []
+    for group in groups.values():
+        outputs = list(group['jobs'])
+        source = os.path.splitext(os.path.basename(group['jobs'][outputs[0]]))[0]
+        if group['season']:
+            title, season = group['season']
+            path = os.path.commonpath([os.path.dirname(o) for o in outputs])
+            label = f'{title} · Saison {season}'
+            source = re.sub(r'(S\d{1,2})E\d{1,4}', r'\1', source, flags=re.IGNORECASE)
+            total = _count_videos(path)
+        else:
+            path, total = outputs[0], 1
+            label = os.path.splitext(os.path.basename(path))[0]
+        entries.append({'label': label, 'path': path, 'origin': source,
+                        'encoded': len(outputs), 'total': total})
+    return entries
 
 
 def _clean_work(job):
