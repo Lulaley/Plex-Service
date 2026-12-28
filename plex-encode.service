@@ -1,0 +1,13 @@
+[Unit]
+Description=Plex-Service - file d'encodage
+After=network.target
+
+[Service]
+User=root
+WorkingDirectory=/var/www/public/Plex-Service
+ExecStart=/var/www/public/Plex-Service/.venv/bin/python3 encode_worker.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

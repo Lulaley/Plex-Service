@@ -16,6 +16,10 @@ document.addEventListener('DOMContentLoaded', function () {
         inconnu: 'Inconnu'
     };
 
+    const ENCODABLE = ['pret', 'a_verifier', 'gain_faible', 'deja_encode'];
+    const jobsList = document.getElementById('jobs');
+    const workerStatus = document.getElementById('worker-status');
+    let jobsTimer = null;
     let report = null;
     let timer = null;
 
@@ -26,6 +30,145 @@ document.addEventListener('DOMContentLoaded', function () {
         node.className = className;
         if (text !== undefined) node.textContent = text;
         return node;
+    }
+
+    function post(url, body) {
+        return fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+            body: JSON.stringify(body || {})
+        }).then(response => response.json()).then(data => {
+            if (!data.success) throw new Error(data.message || data.error || 'Erreur');
+            return data;
+        });
+    }
+
+    function button(label, className, onClick) {
+        const node = element('button', className, label);
+        node.type = 'button';
+        node.addEventListener('click', onClick);
+        return node;
+    }
+
+    function encodeControls(files, label) {
+        const controls = element('div', 'encode-controls');
+        const convert = element('input', '');
+        convert.type = 'checkbox';
+        convert.checked = files.some(f => f.lossless);
+        const option = element('label', 'encode-detail');
+        option.append(convert, ' Convertir l\'audio sans perte en EAC3');
+        const start = button(label, 'encode-button', () => {
+            start.disabled = true;
+            post('/encode/jobs', { paths: files.map(f => `${f.folder}/${f.name}`), convert_audio: convert.checked })
+                .then(() => { start.textContent = 'Ajouté à la file'; loadJobs(); })
+                .catch(error => { start.disabled = false; alert(error.message); });
+        });
+        controls.append(start, option);
+        return controls;
+    }
+
+    const describe = info => `${formatSize(info.size)} · ${info.video} · `
+        + `${info.video_kbps ? (info.video_kbps / 1000).toFixed(1) + ' Mbit/s' : '?'} · `
+        + `${Math.round(info.duration / 60)} min · audio : ${info.audio.join(', ')} · ${info.subtitles} sous-titre(s)`;
+
+    // Repères indicatifs : ils ne remplacent pas un coup d'œil sur les images
+    const ssimLabel = value => value >= 0.98 ? 'très proche' : value >= 0.95 ? 'à vérifier à l\'œil' : 'écart marqué';
+
+    function sample(tag, job, name, caption) {
+        const figure = element('figure', 'encode-sample');
+        const media = element(tag, '');
+        media.src = `/encode/jobs/${job.id}/sample/${name}`;
+        if (tag === 'audio') { media.controls = true; media.preload = 'none'; }
+        else { media.alt = caption; media.loading = 'lazy'; }
+        figure.append(media, element('figcaption', 'encode-detail', caption));
+        return figure;
+    }
+
+    function qualityBlock(job) {
+        const { video, audio, samples } = job.info.quality;
+        const nodes = [];
+        nodes.push(element('p', 'encode-advice', video
+            ? `Image : SSIM moyen ${video.mean} (${ssimLabel(video.mean)}), plus bas ${video.min} à `
+                + `${new Date(video.min_at * 1000).toISOString().slice(11, 19)}, ${video.extracts} extraits`
+            : 'Image : comparaison impossible'));
+        audio.forEach(track => nodes.push(element('p', 'encode-detail', `Audio ${track.language} : `
+            + (track.converted
+                ? `${track.source} → ${track.encoded}, converti` + (track.sdr === null ? '' : `, SDR ${track.sdr} dB`)
+                : `${track.source}, ${track.identical ? 'copie identique ✔' : '⚠️ différente de la source'}`))));
+        const views = element('div', 'encode-samples');
+        [['img', 'source.png', 'Original'], ['img', 'encoded.png', 'Encodé'],
+            ['audio', 'source.flac', 'Son original'], ['audio', 'encoded.flac', 'Son converti']]
+            .filter(([, name]) => samples.includes(name))
+            .forEach(([tag, name, caption]) => views.append(sample(tag, job, name, caption)));
+        if (views.children.length) {
+            const details = element('details', '');
+            details.append(element('summary', 'encode-detail', 'Voir et écouter les extraits'), views);
+            nodes.push(details);
+        }
+        return nodes;
+    }
+
+    function jobCard(job) {
+        const STATES = { queued: 'En attente', running: 'En cours', done: 'À valider', placed: 'À côté de l\'original',
+            replaced: 'Remplacé', rejected: 'Rejeté', cancelled: 'Annulé', error: 'Échec' };
+        const card = element('div', 'encode-item card');
+        card.dataset.job = job.id;
+        const header = element('div', 'encode-item-header');
+        const progress = !job.progress ? '' : job.progress.phase ? ` : ${job.progress.phase}`
+            : ` ${job.progress.percent} % (${job.progress.speed})`;
+        header.append(element('strong', 'encode-name', job.output || job.name),
+            element('span', 'encode-badge ' + job.status, STATES[job.status] + progress));
+        card.append(header, element('p', 'encode-detail', `Source : ${job.name}`));
+        if (job.error) card.append(element('p', 'encode-advice', job.error));
+        const waiting = job.status === 'done' || job.status === 'placed';
+        if (waiting && job.info) {
+            card.append(element('p', 'encode-detail', `Original : ${describe(job.info.source)}`),
+                element('p', 'encode-detail', `Encodé : ${describe(job.info.output)}`));
+            if (job.info.output.size >= job.info.source.size) {
+                card.append(element('p', 'encode-advice', '⚠️ La sortie n\'est pas plus petite : rejette-la'));
+            }
+        }
+        if (waiting && job.info && job.info.quality) card.append(...qualityBlock(job));
+        const act = (label, action, question) => button(label, 'encode-button secondary', () => {
+            if (question && !confirm(question)) return;
+            post(`/encode/jobs/${job.id}/${action}`).then(() => { loadJobs(); load(); })
+                .catch(error => alert(error.message));
+        });
+        const actions = element('div', 'encode-controls');
+        if (job.status === 'queued' || job.status === 'running') {
+            actions.append(act('Annuler', 'cancel', job.status === 'running' ? 'Arrêter cet encodage ?' : null));
+        }
+        if (job.status === 'done') actions.append(act('Tester dans Plex', 'place'));
+        if (waiting) {
+            actions.append(act('Remplacer l\'original', 'replace', `Supprimer définitivement ${job.name} ?`),
+                act('Rejeter', 'reject', 'Supprimer la version encodée ?'));
+        }
+        if (job.status === 'error' || job.status === 'cancelled') actions.append(act('Retirer', 'reject'));
+        card.append(actions);
+        return card;
+    }
+
+    function loadJobs() {
+        clearTimeout(jobsTimer);
+        fetch('/encode/jobs')
+            .then(response => response.json())
+            .then(data => {
+                if (!data.success) throw new Error(data.message);
+                const visible = data.jobs.filter(j => !['rejected', 'replaced'].includes(j.status));
+                workerStatus.textContent = data.worker ? (visible.length ? '' : 'File vide')
+                    : '⚠️ Le service d\'encodage (plex-encode) ne répond pas';
+                const openedJobs = new Set([...jobsList.querySelectorAll('[data-job] details[open]')]
+                    .map(d => d.closest('[data-job]').dataset.job));
+                jobsList.replaceChildren(...visible.map(jobCard));
+                jobsList.querySelectorAll('[data-job]').forEach(card => {
+                    const details = card.querySelector('details');
+                    if (details && openedJobs.has(card.dataset.job)) details.open = true;
+                });
+                if (visible.some(j => j.status === 'queued' || j.status === 'running')) {
+                    jobsTimer = setTimeout(loadJobs, 5000);
+                }
+            })
+            .catch(error => { workerStatus.textContent = error.message; });
     }
 
     function fileCard(file) {
@@ -39,6 +182,13 @@ document.addEventListener('DOMContentLoaded', function () {
             element('p', 'encode-detail', `${formatSize(file.size)} · ${file.resolution}${bitrate}${gain}`),
             element('p', 'encode-detail', file.folder),
             element('p', 'encode-detail', `Sortie : ${file.output}`));
+        if (ENCODABLE.includes(file.status)) {
+            const advice = file.status === 'gain_faible' ? 'Conseil : laisser tel quel'
+                : file.status !== 'pret' ? 'Conseil : encoder pour la place seulement, upload refusé'
+                : file.lossless ? 'Conseil : encoder en x265 et convertir l\'audio sans perte'
+                : 'Conseil : encoder en x265, garder l\'audio';
+            card.append(element('p', 'encode-advice', advice), encodeControls([file], 'Encoder'));
+        }
         return card;
     }
 
@@ -60,7 +210,10 @@ document.addEventListener('DOMContentLoaded', function () {
         header.append(titles, element('span', 'encode-badge ' + status,
             (complete ? 'Saison complète · ' : 'Saison partielle · ') + label));
         const sorted = [...episodes].sort((a, b) => a.season.episode - b.season.episode);
-        card.append(header, ...sorted.map(fileCard));
+        const encodable = sorted.filter(f => ENCODABLE.includes(f.status));
+        card.append(header);
+        if (encodable.length) card.append(encodeControls(encodable, `Encoder la saison (${encodable.length})`));
+        card.append(...sorted.map(fileCard));
         card.dataset.key = season.key;
         return card;
     }
@@ -133,4 +286,5 @@ document.addEventListener('DOMContentLoaded', function () {
     filter.addEventListener('change', () => report && render());
 
     load();
+    loadJobs();
 });

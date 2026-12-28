@@ -101,3 +101,54 @@
     margin-top: 10px;
     box-shadow: none;
 }
+
+.encode-jobs h2 {
+    color: var(--accent);
+    font-size: 1.2em;
+}
+
+.encode-jobs {
+    margin-bottom: 20px;
+}
+
+.encode-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.encode-button.secondary {
+    background: none;
+    color: var(--accent);
+    border: 1px solid var(--accent-soft);
+    padding: 8px 14px;
+}
+
+.encode-button.secondary:hover {
+    background: rgba(255, 153, 0, 0.15);
+}
+
+.encode-advice {
+    margin: 6px 0 0;
+    color: #ffc266;
+    font-size: 0.9em;
+}
+
+.encode-samples {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 10px;
+    margin-top: 8px;
+}
+
+.encode-sample {
+    margin: 0;
+}
+
+.encode-sample img,
+.encode-sample audio {
+    width: 100%;
+    border-radius: var(--radius-sm);
+}

@@ -1,0 +1,315 @@
+"""
+File d'attente des encodages lancés depuis le site.
+
+Le site ajoute des travaux dans SQLite, le service plex-encode (encode_worker.py)
+les exécute un par un. La sortie est écrite dans un dossier ".encode_work" à côté
+du dossier média, invisible de Plex. L'original n'est supprimé que sur validation.
+"""
+import json
+import os
+import shutil
+import subprocess
+import time
+
+import encode_series_v5 as encoder
+from static.Controleur import qbittorrent_client
+from static.Controleur.ControleurCompare import SAMPLES, compare
+from static.Controleur.ControleurDatabase import get_db
+from static.Controleur.ControleurEncode import _video_kbps, get_report
+from static.Controleur.ControleurLog import write_log
+from static.Controleur.ControleurUpload import _root_of
+
+WORK_DIR = '.encode_work'
+# Statuts de l'analyse depuis lesquels un encodage peut être demandé
+ENCODABLE = ('pret', 'a_verifier', 'gain_faible', 'deja_encode')
+ACTIVE = ('queued', 'running', 'done', 'placed')
+HEARTBEAT_TIMEOUT = 30
+
+
+class EncodeError(Exception):
+    """Erreur dont le message peut être affiché à l'utilisateur."""
+
+
+def ensure_tables():
+    with get_db() as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS encode_jobs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                input TEXT NOT NULL,
+                output TEXT,
+                work_dir TEXT NOT NULL,
+                convert_audio INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                cancel INTEGER NOT NULL DEFAULT 0,
+                error TEXT,
+                info TEXT,
+                created_at TEXT DEFAULT (datetime('now', 'localtime'))
+            )
+        """)
+        db.execute("CREATE TABLE IF NOT EXISTS encode_worker (id INTEGER PRIMARY KEY CHECK (id = 1), seen REAL)")
+
+
+def _set(job_id, **values):
+    columns = ', '.join(f'{name} = ?' for name in values)
+    with get_db() as db:
+        db.execute(f"UPDATE encode_jobs SET {columns} WHERE id = ?", (*values.values(), job_id))
+
+
+def get_job(job_id):
+    ensure_tables()
+    with get_db() as db:
+        row = db.execute("SELECT * FROM encode_jobs WHERE id = ?", (job_id,)).fetchone()
+    if not row:
+        raise EncodeError("Travail introuvable")
+    return dict(row)
+
+
+def _shared_files():
+    """Fichiers présents dans qBittorrent. Refuse d'agir si l'API ne répond pas."""
+    try:
+        return {os.path.realpath(p) for p in qbittorrent_client.get_torrent_files()}
+    except Exception:
+        raise EncodeError("qBittorrent injoignable : impossible de vérifier les seeds")
+
+
+def add_jobs(paths, convert_audio):
+    """Ajoute des fichiers à la file. Seuls ceux de l'analyse, non partagés, sont acceptés."""
+    ensure_tables()
+    allowed = {os.path.join(f['folder'], f['name']) for f in get_report()['files'] if f['status'] in ENCODABLE}
+    with get_db() as db:
+        busy = {r['input'] for r in db.execute(
+            f"SELECT input FROM encode_jobs WHERE status IN ({','.join('?' * len(ACTIVE))})", ACTIVE)}
+
+    selected = [p for p in dict.fromkeys(paths) if p in allowed and p not in busy]
+    if not selected:
+        raise EncodeError("Aucun fichier à ajouter : partagé, déjà dans la file ou absent de l'analyse")
+    for path in selected:
+        work_root = os.path.join(os.path.dirname(_root_of(path)), WORK_DIR)
+        with get_db() as db:
+            cursor = db.execute(
+                "INSERT INTO encode_jobs (input, work_dir, convert_audio, status) VALUES (?, ?, ?, 'queued')",
+                (path, work_root, 1 if convert_audio else 0))
+            job_id = cursor.lastrowid
+        _set(job_id, work_dir=os.path.join(work_root, str(job_id)))
+    return len(selected)
+
+
+def _describe(path):
+    """Résumé d'un fichier pour comparer l'original et la sortie."""
+    command = ['ffprobe', '-v', 'error', '-show_entries',
+               'stream=codec_type,codec_name,channels,pix_fmt,bit_rate:stream_tags=BPS,language'
+               ':format=duration,size', '-of', 'json', path]
+    data = json.loads(subprocess.run(command, capture_output=True, text=True, check=True).stdout)
+    streams = data['streams']
+    video = next(s for s in streams if s['codec_type'] == 'video')
+    size = int(data['format'].get('size') or 0)
+    duration = float(data['format'].get('duration') or 0)
+    return {
+        'size': size,
+        'duration': round(duration),
+        'video': f"{video.get('codec_name')} {video.get('pix_fmt', '')}".strip(),
+        'video_kbps': _video_kbps(video, streams, size, duration),
+        'audio': [f"{(s.get('tags') or {}).get('language', '?')} {s.get('codec_name')} {s.get('channels')}ch"
+                  for s in streams if s['codec_type'] == 'audio'],
+        'subtitles': sum(s['codec_type'] == 'subtitle' for s in streams),
+    }
+
+
+def _quality(source, output, work):
+    """Comparaison avec la source. Son échec n'invalide pas l'encodage."""
+    def progress(label):
+        with open(os.path.join(work, 'phase.txt'), 'w', encoding='utf-8') as f:
+            f.write(label)
+    try:
+        return compare(source, output, work, progress)
+    except Exception as e:
+        write_log(f"Comparaison impossible pour {output}: {e}", "WARNING")
+        return None
+
+
+def sample_file(job_id, name):
+    """Image ou extrait audio de comparaison, ou None."""
+    if name not in SAMPLES:
+        return None
+    path = os.path.join(get_job(job_id)['work_dir'], name)
+    return path if os.path.isfile(path) else None
+
+
+def run_job(job_id):
+    """Encode un travail (appelé par le service, dans un processus dédié)."""
+    job = get_job(job_id)
+    source, work = job['input'], job['work_dir']
+    try:
+        os.makedirs(work, exist_ok=True)
+        if shutil.disk_usage(work).free < os.path.getsize(source) * 1.2:
+            raise EncodeError("Pas assez d'espace libre pour encoder ce fichier")
+        convert = bool(job['convert_audio'])
+        output = os.path.join(work, encoder.output_name(os.path.basename(source), source, convert))
+
+        bitrate = encoder.get_video_bitrate(source)
+        if bitrate is None:
+            raise EncodeError("Débit de la source illisible")
+        resolution, _ = encoder.get_video_resolution(source)
+        metadata, is_hdr, is_dv = encoder.get_hdr_metadata(source)
+        if resolution == '4K' and (is_hdr or is_dv):
+            resolution = '4K_HDR'
+        target = min(bitrate, encoder.PLAFONDS_H265.get(resolution, 1200))
+        command, temp_video = encoder.build_ffmpeg_command(
+            source, output, target, metadata, is_dv and encoder.DOVI_TOOL_AVAILABLE)
+        command[1:1] = ['-progress', os.path.join(work, 'progress.txt'), '-nostats']
+        _set(job_id, output=output)
+
+        item = {'input': source, 'output': output, 'command': (command, temp_video), 'target_bitrate': target,
+                'is_hdr': is_hdr, 'is_dv': is_dv, 'convert_audio': convert}
+        if not encoder.encode_file(item):
+            raise EncodeError("L'encodage a échoué, voir encode.log dans le dossier de travail")
+        valid, message = encoder.validate_encoded_file(source, output)
+        if not valid:
+            raise EncodeError(f"Sortie non conforme : {message}")
+        info = {'source': _describe(source), 'output': _describe(output),
+                'quality': _quality(source, output, work)}
+        _set(job_id, status='done', info=json.dumps(info))
+        write_log(f"Encodage terminé, en attente de validation : {output}")
+    except Exception as e:
+        message = str(e) if isinstance(e, EncodeError) else f"{type(e).__name__} : {e}"
+        write_log(f"Encodage de {source} : {message}", "ERROR")
+        _set(job_id, status='error', error=message[:300])
+
+
+def _progress(job):
+    """Pourcentage d'après le fichier -progress de ffmpeg, ou étape de comparaison."""
+    try:
+        with open(os.path.join(job['work_dir'], 'phase.txt'), encoding='utf-8') as f:
+            return {'phase': f.read()[:60]}
+    except OSError:
+        pass
+    try:
+        with open(os.path.join(job['work_dir'], 'progress.txt'), encoding='utf-8') as f:
+            values = dict(line.strip().split('=', 1) for line in f.read()[-600:].splitlines() if '=' in line)
+        with get_db() as db:
+            row = db.execute("SELECT duration FROM media_scan WHERE path = ?", (job['input'],)).fetchone()
+        percent = int(int(values['out_time_us']) / 1e6 / row['duration'] * 100)
+        return {'percent': min(percent, 99), 'speed': values.get('speed', '')}
+    except (OSError, KeyError, ValueError, TypeError, ZeroDivisionError):
+        return None
+
+
+def list_jobs():
+    ensure_tables()
+    with get_db() as db:
+        rows = [dict(r) for r in db.execute("SELECT * FROM encode_jobs ORDER BY id DESC LIMIT 100")]
+        seen = db.execute("SELECT seen FROM encode_worker WHERE id = 1").fetchone()
+    jobs = [{
+        'id': job['id'],
+        'name': os.path.basename(job['input']),
+        'output': os.path.basename(job['output']) if job['output'] else None,
+        'status': job['status'],
+        'error': job['error'],
+        'convert_audio': bool(job['convert_audio']),
+        'info': json.loads(job['info']) if job['info'] else None,
+        'progress': _progress(job) if job['status'] == 'running' else None,
+    } for job in rows]
+    return {'jobs': jobs, 'worker': bool(seen and time.time() - seen['seen'] < HEARTBEAT_TIMEOUT)}
+
+
+def _clean_work(job):
+    if os.path.basename(os.path.dirname(job['work_dir'])) == WORK_DIR:
+        shutil.rmtree(job['work_dir'], ignore_errors=True)
+
+
+def cancel(job_id):
+    """Annule un travail en attente, ou demande l'arrêt de celui en cours."""
+    job = get_job(job_id)
+    if job['status'] == 'queued':
+        _set(job_id, status='cancelled')
+    elif job['status'] == 'running':
+        _set(job_id, cancel=1)
+    else:
+        raise EncodeError("Ce travail n'est ni en attente ni en cours")
+
+
+def place(job_id):
+    """Pose la sortie à côté de l'original, pour la tester dans Plex avant de décider."""
+    job = get_job(job_id)
+    if job['status'] != 'done':
+        raise EncodeError("Aucune sortie à placer")
+    target = os.path.join(os.path.dirname(job['input']), os.path.basename(job['output']))
+    if os.path.exists(target):
+        raise EncodeError("Un fichier porte déjà ce nom à côté de l'original")
+    stat = os.stat(job['input'])
+    os.chmod(job['output'], stat.st_mode & 0o777)
+    if hasattr(os, 'chown'):
+        os.chown(job['output'], stat.st_uid, stat.st_gid)  # le service écrit en root
+    os.rename(job['output'], target)  # même disque : instantané
+    _set(job_id, output=target, status='placed')
+
+
+def replace(job_id):
+    """Validation : la sortie prend la place de l'original, qui est supprimé."""
+    job = get_job(job_id)
+    if job['status'] not in ('done', 'placed'):
+        raise EncodeError("Rien à valider")
+    if os.path.realpath(job['input']) in _shared_files():
+        raise EncodeError("L'original est partagé dans qBittorrent : arrête d'abord le seed")
+    if not os.path.isfile(job['output']) or not os.path.isfile(job['input']):
+        raise EncodeError("L'original ou la sortie a disparu")
+    if job['status'] == 'done':
+        place(job_id)
+        job = get_job(job_id)
+    os.remove(job['input'])
+    _clean_work(job)
+    with get_db() as db:
+        db.execute("DELETE FROM media_scan WHERE path = ?", (job['input'],))
+    _set(job_id, status='replaced')
+    write_log(f"Original remplacé : {job['input']} -> {job['output']}")
+
+
+def reject(job_id):
+    """Supprime la sortie (ou l'entrée d'un travail terminé en échec). L'original reste."""
+    job = get_job(job_id)
+    if job['status'] in ('queued', 'running', 'replaced'):
+        raise EncodeError("Impossible de rejeter ce travail")
+    if job['status'] == 'placed':
+        if os.path.realpath(job['output']) in _shared_files():
+            raise EncodeError("La sortie est partagée dans qBittorrent : arrête d'abord le seed")
+        if os.path.isfile(job['output']) and os.path.isfile(job['input']):
+            os.remove(job['output'])
+    _clean_work(job)
+    _set(job_id, status='rejected')
+
+
+ACTIONS = {'cancel': cancel, 'place': place, 'replace': replace, 'reject': reject}
+
+
+def heartbeat():
+    with get_db() as db:
+        db.execute("INSERT OR REPLACE INTO encode_worker (id, seen) VALUES (1, ?)", (time.time(),))
+
+
+def recover():
+    """Au démarrage du service : un travail resté 'running' a été interrompu."""
+    ensure_tables()
+    with get_db() as db:
+        interrupted = [dict(r) for r in db.execute("SELECT * FROM encode_jobs WHERE status = 'running'")]
+    for job in interrupted:
+        _clean_work(job)
+        _set(job['id'], status='error', error="Interrompu par un redémarrage, relance-le")
+
+
+def next_job():
+    with get_db() as db:
+        row = db.execute("SELECT id FROM encode_jobs WHERE status = 'queued' ORDER BY id LIMIT 1").fetchone()
+    if row:
+        _set(row['id'], status='running', cancel=0, error=None)
+        return row['id']
+    return None
+
+
+def finish(job_id, cancelled):
+    """Après la fin du processus d'encodage : nettoie l'annulation ou l'arrêt anormal."""
+    job = get_job(job_id)
+    if cancelled:
+        _clean_work(job)
+        _set(job_id, status='cancelled')
+    elif job['status'] == 'running':
+        _set(job_id, status='error', error="Le processus d'encodage s'est arrêté, voir encode.log")

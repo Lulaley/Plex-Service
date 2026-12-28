@@ -298,6 +298,8 @@ def get_report():
             'resolution': f"{row['width']}x{row['height']}",
             'bitrate': round(mbps, 1) if mbps else None,
             'status': _status(row, shared),
+            # Son sans perte : le convertir fait gagner de la place sans toucher à l'image
+            'lossless': bool(re.match(r'LPCM|TrueHD|DTS\.HD\.MA|FLAC', row['audio'] or '')),
         })
 
     return {
