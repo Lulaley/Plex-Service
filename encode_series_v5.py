@@ -4,7 +4,7 @@ import argparse
 import re
 import json
 import sys
-from release_name import main_audio_tag, release_name, resolution_label
+from release_name import is_lossless, main_audio_tag, release_name, resolution_label
 
 
 # --- Paramètres de base pour x265 CPU ---
@@ -54,21 +54,52 @@ MIN_BITRATE_SAFETY = {
 PART_SUFFIX = '.part.mkv'
 MIN_FILE_SIZE_FOR_SUCCESS_MB = 10
 
-def output_name(filename, source=None):
+def probe_streams(source):
+    """Flux ffprobe d'un fichier, liste vide s'il est illisible."""
+    try:
+        command = ['ffprobe', '-v', 'error', '-show_entries',
+                   'stream=codec_type,codec_name,profile,width,height,channels:stream_tags=language'
+                   ':stream_disposition=default', '-of', 'json', source]
+        return json.loads(subprocess.run(command, capture_output=True, check=True, text=True).stdout)['streams']
+    except Exception:
+        return []
+
+def converted_streams(streams):
+    """Flux tels qu'ils seront après conversion des pistes sans perte en EAC3 (5.1 au plus)."""
+    return [{**s, 'codec_name': 'eac3', 'profile': None, 'channels': min(s.get('channels') or 2, 6)}
+            if s.get('codec_type') == 'audio' and is_lossless(s) else s for s in streams]
+
+def output_name(filename, source=None, convert_audio=False):
     """Nom de la release produite (règles de release_name.py). `source` : fichier à analyser."""
     audio = resolution = None
-    if source:
-        try:
-            command = ['ffprobe', '-v', 'error', '-show_entries',
-                       'stream=codec_type,codec_name,profile,width,height,channels:stream_tags=language'
-                       ':stream_disposition=default', '-of', 'json', source]
-            streams = json.loads(subprocess.run(command, capture_output=True, check=True, text=True).stdout)['streams']
-            audio = main_audio_tag(streams)
-            video = next(s for s in streams if s.get('codec_type') == 'video')
-            resolution = resolution_label(video.get('width'), video.get('height'))
-        except Exception:
-            pass  # le nom d'origine sert alors de référence
-    return release_name(filename, audio, resolution)
+    streams = probe_streams(source) if source else []
+    if streams:
+        if convert_audio and any(s.get('codec_type') == 'audio' and is_lossless(s) for s in streams):
+            streams = converted_streams(streams)
+            filename = re.sub(r'\.Atmos(?=[.\-])', '', filename, flags=re.IGNORECASE)  # perdu à la conversion
+        audio = main_audio_tag(streams)
+        video = next((s for s in streams if s.get('codec_type') == 'video'), {})
+        resolution = resolution_label(video.get('width'), video.get('height'))
+    return release_name(filename, audio, resolution, ten_bit=True)
+
+def convert_lossless_audio(source, target):
+    """
+    Écrit les pistes audio dans `target` : sans perte converties en EAC3, les autres copiées.
+    Retourne False s'il n'y a rien à convertir.
+    """
+    sounds = [s for s in probe_streams(source) if s.get('codec_type') == 'audio']
+    if not any(is_lossless(s) for s in sounds):
+        return False
+    command = ['ffmpeg', '-y', '-i', source, '-map', '0:a', '-map_chapters', '-1', '-c:a', 'copy']
+    for index, stream in enumerate(sounds):
+        if not is_lossless(stream):
+            continue
+        channels = stream.get('channels') or 2
+        command += [f'-c:a:{index}', 'eac3', f'-b:a:{index}', '640k' if channels > 2 else '224k',
+                    f'-ar:a:{index}', '48000', f'-ac:a:{index}', str(min(channels, 6)),
+                    f'-metadata:s:a:{index}', 'title=']  # l'ancien titre annonçait l'ancien codec
+    subprocess.run(command + [target], check=True)
+    return True
 
 def list_files(path):
     """Liste les fichiers à examiner : un fichier seul ou un dossier (récursif)."""
@@ -298,9 +329,6 @@ def build_ffmpeg_command(input_file, output_file, bitrate_kbps, hdr_metadata=Non
 
     # --- PRÉSERVATION DES COULEURS ---
     if hdr_metadata or extract_dv_rpu:
-        # On force le profil 10-bit pour le HDR/DV
-        cmd.extend(['-profile:v', 'main10'])
-
         mapping = {
             'color_primaries': '-color_primaries',
             'color_transfer': '-color_trc',
@@ -312,8 +340,6 @@ def build_ffmpeg_command(input_file, output_file, bitrate_kbps, hdr_metadata=Non
                 cmd.extend([flag, hdr_metadata[key]])
     else:
         # SDR : forcer BT.709 si les métadonnées couleur sont absentes ou "unspecified"
-        if force_audio_fr:
-            cmd.extend(['-profile:v', 'main10', '-pix_fmt', 'yuv420p10le'])
         color_primaries = hdr_metadata.get('color_primaries', '') if hdr_metadata else ''
         color_transfer  = hdr_metadata.get('color_transfer', '')  if hdr_metadata else ''
         color_space     = hdr_metadata.get('color_space', '')     if hdr_metadata else ''
@@ -322,6 +348,9 @@ def build_ffmpeg_command(input_file, output_file, bitrate_kbps, hdr_metadata=Non
         cmd.extend(['-color_trc',       color_transfer  if color_transfer  and color_transfer  != 'unspecified' else 'bt709'])
         cmd.extend(['-colorspace',      color_space     if color_space     and color_space     != 'unspecified' else 'bt709'])
         cmd.extend(['-color_range', 'tv'])
+
+    # Toujours en 10 bits : moins de bandes dans les aplats, compression un peu meilleure
+    cmd.extend(['-profile:v', 'main10', '-pix_fmt', 'yuv420p10le'])
 
     # Le fichier de sortie est un HEVC brut : pas d'audio possible, toujours -an
     cmd.extend(['-an', '-sn', '-dn'])
@@ -359,9 +388,10 @@ def encode_file(item):
     temp_video_with_dv = temp_video.replace('.hevc', '.dv.hevc')
     temp_mp4 = output_path.replace('.mkv', '.temp.mp4')
     part_path = output_path[:-len('.mkv')] + PART_SUFFIX
+    audio_file = temp_video.replace('.hevc', '.audio.mka')
 
     # Nettoyage
-    for path in [part_path, temp_video, rpu_file, temp_video_with_dv, temp_mp4]:
+    for path in [part_path, temp_video, rpu_file, temp_video_with_dv, temp_mp4, audio_file]:
         if os.path.exists(path):
             os.remove(path)
 
@@ -423,7 +453,13 @@ def encode_file(item):
         if item.get('force_audio_fr'):
             # TID 1 = piste audio dans l'AVI source (TID 0 = vidéo)
             mkvmerge_cmd += ['--language', '1:fre']
-        mkvmerge_cmd += ['--no-video', input_path]
+        if (item.get('convert_audio') and not item.get('force_audio_fr')
+                and convert_lossless_audio(input_path, audio_file)):
+            print("🔊 Pistes sans perte converties en EAC3")
+            # Audio converti, puis sous-titres et chapitres de l'original
+            mkvmerge_cmd += [audio_file, '--no-video', '--no-audio', input_path]
+        else:
+            mkvmerge_cmd += ['--no-video', input_path]
         # mkvmerge : 0 = succès, 1 = avertissements (fichier produit), 2 = erreur
         mux = subprocess.run(mkvmerge_cmd)
         if mux.returncode == 1:
@@ -439,7 +475,7 @@ def encode_file(item):
         print(f"✅ Succès : {os.path.basename(output_path)}")
 
         # Nettoyage des fichiers temporaires
-        for path in [temp_video, rpu_file, temp_video_with_dv, temp_mp4]:
+        for path in [temp_video, rpu_file, temp_video_with_dv, temp_mp4, audio_file]:
             if os.path.exists(path):
                 os.remove(path)
 
@@ -448,7 +484,7 @@ def encode_file(item):
     except Exception as e:
         print(f"❌ ERREUR : {e}")
         # En cas d'erreur, on nettoie tout
-        for path in [part_path, temp_video]:
+        for path in [part_path, temp_video, audio_file]:
             if os.path.exists(path):
                 os.remove(path)
         return False
@@ -500,7 +536,7 @@ def extract_sxxexx_key(filename):
     match = re.search(r'(S\d+E\d+)', filename, re.IGNORECASE)
     return match.group(1).upper() if match else None
 
-def prepare_files_for_encoding(path, mode, reduction_percentage):
+def prepare_files_for_encoding(path, mode, reduction_percentage, convert_audio=False):
     all_files_to_process = []
     bitrate_summary = {}
     extension = '.avi' if mode == 'h263_to_h265' else '.mkv'
@@ -569,7 +605,7 @@ def prepare_files_for_encoding(path, mode, reduction_percentage):
 
         elif mode == 'h264_to_h265':
              new_bitrate_kbps = min(initial_bitrate_kbps, PLAFONDS_H265.get(display_tag, 1200))
-             output_filename = output_name(filename, input_path)
+             output_filename = output_name(filename, input_path, convert_audio)
 
         if new_bitrate_kbps <= 500: continue
         output_path = os.path.join(os.path.dirname(input_path), output_filename)
@@ -579,7 +615,8 @@ def prepare_files_for_encoding(path, mode, reduction_percentage):
             'input': input_path, 'output': output_path,
             'command': build_ffmpeg_command(input_path, output_path, new_bitrate_kbps, hdr_metadata, is_dv and DOVI_TOOL_AVAILABLE),
             'mode': mode, 'resolution_tag': display_tag, 'resolution_text': resolution_text,
-            'target_bitrate': new_bitrate_kbps, 'is_hdr': is_hdr, 'is_dv': is_dv
+            'target_bitrate': new_bitrate_kbps, 'is_hdr': is_hdr, 'is_dv': is_dv,
+            'convert_audio': convert_audio
         }
         all_files_to_process.append(item)
         if display_tag not in bitrate_summary:
@@ -617,12 +654,12 @@ def find_cleanup_pairs(path):
             continue
         if lower.endswith('.avi'):
             mode = 'h263_to_h265'
-            candidates = [output_name(filename, source)]
+            candidates = sorted({output_name(filename, source), output_name(filename, source, True)})
         else:
             codec = get_video_codec(source)
             if codec == 'h264':
                 mode = 'h264_to_h265'
-                candidates = [output_name(filename, source)]
+                candidates = sorted({output_name(filename, source), output_name(filename, source, True)})
             elif codec == 'hevc':
                 mode = 'h265_compress'
                 prefix = filename[:-len('.mkv')] + '-REDUCED-'
@@ -638,14 +675,15 @@ def find_cleanup_pairs(path):
             print(f"⚠️  Plusieurs sorties pour {filename}, ignoré : {', '.join(outputs)}")
     return pairs
 
-def process_directory(directory_path, mode, reduction_percentage=None, delete_reduced=False, dry_run=False):
+def process_directory(directory_path, mode, reduction_percentage=None, delete_reduced=False, dry_run=False,
+                      convert_audio=False):
     print(f"🔍 Début du scan : {directory_path} (Mode: {mode})")
     if mode == 'cleanup_only':
         cand = find_cleanup_pairs(directory_path)
         if cand: cleanup_and_rename_files(cand, directory_path, delete_reduced, dry_run)
         else: print("🤷 Aucun fichier à nettoyer.")
     else:
-        files, summary = prepare_files_for_encoding(directory_path, mode, reduction_percentage)
+        files, summary = prepare_files_for_encoding(directory_path, mode, reduction_percentage, convert_audio)
         if ask_for_confirmation(files, summary, mode, reduction_percentage):
             results = [encode_file(item) for item in files]
             print(f"\n\n🎉 TERMINÉ : {sum(results)} réussi(s), {len(results) - sum(results)} échec(s).")
@@ -673,6 +711,10 @@ if __name__ == '__main__':
     parser.add_argument("--dry-run", action="store_true",
                          help=("[MODE cleanup_only UNIQUEMENT] Simule les actions de suppression/renommage."))
 
+    parser.add_argument("--convert-audio", action="store_true",
+                        help=("Convertit les pistes sans perte (LPCM, DTS-HD MA, TrueHD, FLAC) en EAC3, "
+                              "5.1 au plus. L'Atmos et le 7.1 sont perdus."))
+
     args = parser.parse_args()
 
     if args.mode == 'h265_compress' and args.reduction is not None and not (0 < args.reduction < 100):
@@ -680,4 +722,4 @@ if __name__ == '__main__':
 
     if not os.path.exists(args.dossier):
         parser.error(f"Chemin introuvable : {args.dossier}")
-    process_directory(args.dossier, args.mode, args.reduction, args.delete_reduced, args.dry_run)
+    process_directory(args.dossier, args.mode, args.reduction, args.delete_reduced, args.dry_run, args.convert_audio)

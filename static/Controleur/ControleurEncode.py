@@ -35,7 +35,7 @@ EPISODE = r'^(.+?)[ ._-]+S(\d{1,2})[ ._-]?E(\d{1,4})'
 
 def output_name(name, row):
     """Nom de la release produite, avec l'audio et la résolution réels du fichier."""
-    return release_name(name, row['audio'], resolution_label(row['width'], row['height']))
+    return release_name(name, row['audio'], resolution_label(row['width'], row['height']), ten_bit=True)
 
 
 def _episode(name):

@@ -44,7 +44,7 @@ def audio_tag(stream):
     return f"{name}.{CHANNELS.get(channels, f'{channels}.0')}"
 
 
-def _is_lossless(stream):
+def is_lossless(stream):
     codec = (stream.get('codec_name') or '').lower()
     return (codec in ('truehd', 'flac') or codec.startswith('pcm')
             or (codec == 'dts' and 'MA' in (stream.get('profile') or '')))
@@ -59,7 +59,7 @@ def main_audio_tag(streams):
     sounds = [s for s in streams if s.get('codec_type') == 'audio']
     if not sounds:
         return None
-    pool = [s for s in sounds if _is_lossless(s)] or [s for s in sounds if is_french(s)] or sounds
+    pool = [s for s in sounds if is_lossless(s)] or [s for s in sounds if is_french(s)] or sounds
     best = max(pool, key=lambda s: (s.get('channels') or 0, (s.get('disposition') or {}).get('default', 0)))
     return audio_tag(best)
 
@@ -81,7 +81,7 @@ def _remove(text, pattern):
     return re.sub(rf'\.(?:{pattern})(?=\.|$)', '', text, flags=re.IGNORECASE)
 
 
-def release_name(name, audio=None, resolution=None, extension='.mkv'):
+def release_name(name, audio=None, resolution=None, extension='.mkv', ten_bit=None):
     """
     Nom de la release après réencodage.
 
@@ -89,6 +89,7 @@ def release_name(name, audio=None, resolution=None, extension='.mkv'):
     audio      : tag audio réel ('AC3.5.1'). Sans lui, les mentions du nom sont gardées.
     resolution : '1080p', '720p'... Sinon lue dans le nom.
     extension  : ajoutée au résultat ('' pour un dossier)
+    ten_bit    : ajoute '10bits' ; None garde la mention du nom d'origine
     """
     stem = name
     for ext in MEDIA_EXTENSIONS:
@@ -116,6 +117,9 @@ def release_name(name, audio=None, resolution=None, extension='.mkv'):
     tail = _remove(tail, _PLATFORMS)
     tail = _remove(tail, _VIDEO)
     tail = _remove(tail, 'HDLight|4KLight')
+    if ten_bit is None:
+        ten_bit = bool(re.search(r'\.10-?bits?(?=\.|$)', tail, re.IGNORECASE))
+    tail = _remove(tail, '10-?bits?')
     atmos = re.search(r'\.Atmos(?=\.|$)', tail, re.IGNORECASE)
     if audio:
         tail = _remove(_remove(tail, 'Atmos'), _AUDIO)
@@ -131,7 +135,7 @@ def release_name(name, audio=None, resolution=None, extension='.mkv'):
     if source:
         label = '.' + re.sub('bluray', 'BluRay', source.group(1), flags=re.IGNORECASE)
         tail = tail[:source.start()] + tail[source.end():]
-    label += light
+    label += light + ('.10bits' if ten_bit else '')
     if label:
         if re.search(r'\.\d{3,4}p(?=\.|$)', tail, re.IGNORECASE):
             tail = re.sub(r'(\.\d{3,4}p)(?=\.|$)', lambda m: m.group(1) + label, tail, count=1, flags=re.IGNORECASE)
