@@ -217,10 +217,9 @@ document.addEventListener('DOMContentLoaded', function () {
         return `${stats.seeds_total || 0}`;
     }
 
-    // Leechers : "connectés / total", comme dans qBittorrent
+    // Leechers : ceux qui sont connectés à nous
     function leechersLabel(stats) {
-        const connected = Math.max((stats.peers || 0) - (stats.seeds || 0), 0);
-        return `${connected} / ${stats.leechs_total || 0}`;
+        return `${Math.max((stats.peers || 0) - (stats.seeds || 0), 0)}`;
     }
 
     function updateSeedCard(card, seed) {
@@ -284,7 +283,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     <span class="stat-value"></span>
                 </div>
                 <div class="stat-item">
-                    <span class="stat-label">Leechers (connectés / total)</span>
+                    <span class="stat-label">Leechers connectés</span>
                     <span class="stat-value"></span>
                 </div>
                 <div class="stat-item">
