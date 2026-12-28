@@ -9,6 +9,7 @@ Le statut "partagé" est lu dans qBittorrent à chaque affichage.
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -30,6 +31,8 @@ EXPECTED_KBPS = {'2160p': 8000, '1080p': 2700, '720p': 1500}
 # Sous ce multiple du débit visé, le réencodage ne vaut pas la perte de qualité
 MIN_SOURCE_RATIO = 1.4
 DEFAULT_AUDIO_KBPS = 448  # piste dont le débit n'est pas renseigné
+# Codecs proposés : passage en x265 ou compression d'un x265
+CODECS = ('h264', 'hevc')
 EPISODE = r'^(.+?)[ ._-]+S(\d{1,2})[ ._-]?E(\d{1,4})'
 
 
@@ -82,9 +85,14 @@ def _ensure_tables():
                 duration REAL,
                 has_settings INTEGER,
                 audio TEXT,
-                video_kbps INTEGER
+                video_kbps INTEGER,
+                hdr TEXT
             )
         """)
+        if 'hdr' not in [c[1] for c in db.execute("PRAGMA table_info(media_scan)")]:
+            # Les lignes restent (un encodage en cours les lit) mais seront relues au prochain scan
+            db.execute("ALTER TABLE media_scan ADD COLUMN hdr TEXT")
+            db.execute("UPDATE media_scan SET mtime = -1")
         db.execute("""
             CREATE TABLE IF NOT EXISTS media_scan_state (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -104,9 +112,24 @@ def _set_state(done, total, finished=False, error=None):
             (done, total, finished, error))
 
 
+def _hdr_label(hdr_format, profile, compatibility, transfer):
+    """Résumé HDR d'après mediainfo : 'DV P8 + HDR10+', 'HDR10', 'HLG', ou '' en SDR."""
+    parts = []
+    if 'Dolby Vision' in hdr_format:
+        found = re.search(r'dv(?:he|h1|av)\.(\d\d)', profile)
+        parts.append(f'DV P{int(found.group(1))}' if found else 'DV')
+    if '2094' in hdr_format or 'HDR10+' in compatibility:
+        parts.append('HDR10+')
+    elif 'HDR10' in compatibility or transfer.startswith('PQ'):
+        parts.append('HDR10')
+    elif transfer.startswith('HLG'):
+        parts.append('HLG')
+    return ' + '.join(parts)
+
+
 def _probe(path):
-    """Lit codec, résolution, durée, premier flux audio et, pour le h264, la présence d'Encoding settings."""
-    info = {'codec': None, 'width': None, 'height': None, 'duration': None, 'has_settings': None, 'audio': None, 'video_kbps': None}
+    """Lit codec, résolution, durée, premier flux audio, HDR et la présence d'Encoding settings."""
+    info = {'codec': None, 'width': None, 'height': None, 'duration': None, 'has_settings': None, 'audio': None, 'video_kbps': None, 'hdr': None}
     try:
         result = subprocess.run(
             ['ffprobe', '-v', 'error', '-show_entries',
@@ -125,12 +148,15 @@ def _probe(path):
         write_log(f"Analyse ffprobe impossible pour {path}: {e}", "WARNING")
         return info
 
-    if info['codec'] == 'h264':
+    if info['codec'] in CODECS:
         try:
             result = subprocess.run(
-                ['mediainfo', '--Inform=Video;%Encoded_Library_Settings%', path],
+                ['mediainfo', '--Inform=Video;%HDR_Format%|%HDR_Format_Profile%|%HDR_Format_Compatibility%'
+                              '|%transfer_characteristics%|%Encoded_Library_Settings%', path],
                 capture_output=True, text=True, check=True, timeout=60)
-            info['has_settings'] = 1 if result.stdout.strip() else 0
+            *hdr, settings = result.stdout.strip().split('|', 4)
+            info['hdr'] = _hdr_label(*hdr)
+            info['has_settings'] = 1 if settings.strip() else 0
         except Exception as e:
             write_log(f"Analyse mediainfo impossible pour {path}: {e}", "WARNING")
     return info
@@ -179,11 +205,12 @@ def _scan(lock_file):
             if known.get(path) != key:
                 info = _probe(path)
                 rows.append((path, *key, info['codec'], info['width'], info['height'],
-                             info['duration'], info['has_settings'], info['audio'], info['video_kbps']))
+                             info['duration'], info['has_settings'], info['audio'], info['video_kbps'],
+                             info['hdr']))
             if index % BATCH_SIZE == 0 or index == len(paths):
                 if rows:
                     with get_db() as db:
-                        db.executemany("INSERT OR REPLACE INTO media_scan VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
+                        db.executemany("INSERT OR REPLACE INTO media_scan VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
                     rows = []
                 _set_state(index, len(paths))
 
@@ -229,16 +256,21 @@ def is_scanning():
 
 
 def _status(row, shared):
-    """Classe un fichier h264 HD. L'ordre compte : la protection d'abord."""
+    """Classe un fichier candidat. L'ordre compte : la protection d'abord."""
     if shared is None:
         return 'inconnu'
     if os.path.realpath(row['path']) in shared:
         return 'partage'
     folder, name = os.path.split(row['path'])
-    if os.path.exists(os.path.join(folder, output_name(name, row))):
+    output = output_name(name, row)
+    # Un x265 déjà bien nommé a une sortie de même nom : ce n'est pas une autre version
+    if output != name and os.path.exists(os.path.join(folder, output)):
         return 'sortie_presente'
-    if row['has_settings'] is None:
+    if row['has_settings'] is None or row['hdr'] is None:
         return 'inconnu'
+    # Le script ne sait conserver que le profil 8 : les profils 5 et 7 seraient abîmés
+    if 'DV' in row['hdr'] and 'DV P8' not in row['hdr']:
+        return 'dv_bloque'
     if row['has_settings']:
         return 'deja_encode'
     target = TARGET_KBPS.get(resolution_label(row['width'], row['height']))
@@ -250,7 +282,7 @@ def _status(row, shared):
 
 
 def get_report():
-    """Résultats du dernier scan, limités au h264 HD (le SD n'est pas réencodé)."""
+    """Résultats du dernier scan : h264 et x265 de 720p à la 4K (le SD n'est pas réencodé)."""
     _ensure_tables()
     scanning = is_scanning()
     try:
@@ -262,8 +294,8 @@ def get_report():
     with get_db() as db:
         state = db.execute("SELECT done, total, finished_at, error FROM media_scan_state").fetchone()
         rows = db.execute(
-            "SELECT * FROM media_scan WHERE codec = 'h264' AND (width >= 1200 OR height >= 700) "
-            "ORDER BY size DESC").fetchall()
+            "SELECT * FROM media_scan WHERE codec IN (?, ?) AND (width >= 1200 OR height >= 700) "
+            "ORDER BY size DESC", CODECS).fetchall()
         all_paths = [r['path'] for r in db.execute("SELECT path FROM media_scan")]
 
     # Épisodes présents sur le disque par saison, tous codecs confondus
@@ -296,6 +328,8 @@ def get_report():
             'output': output_name(name, row),
             'size': row['size'],
             'resolution': f"{row['width']}x{row['height']}",
+            'codec': 'x265' if row['codec'] == 'hevc' else 'h264',
+            'hdr': row['hdr'] or '',
             'bitrate': round(mbps, 1) if mbps else None,
             'status': _status(row, shared),
             # Son sans perte : le convertir fait gagner de la place sans toucher à l'image
@@ -309,5 +343,7 @@ def get_report():
         'finished_at': state['finished_at'] if state else None,
         'error': state['error'] if state else None,
         'qbittorrent': shared is not None,
+        # Sans lui, le Dolby Vision est perdu au réencodage
+        'dovi_tool': shutil.which('dovi_tool') is not None,
         'files': files,
     }

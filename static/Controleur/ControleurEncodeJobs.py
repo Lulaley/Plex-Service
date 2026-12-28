@@ -21,6 +21,7 @@ from static.Controleur.ControleurLog import write_log
 from static.Controleur.ControleurUpload import _root_of
 
 WORK_DIR = '.encode_work'
+TEST_SUFFIX = '.NOUVEAU.mkv'
 # Statuts de l'analyse depuis lesquels un encodage peut être demandé
 ENCODABLE = ('pret', 'a_verifier', 'gain_faible', 'deja_encode')
 ACTIVE = ('queued', 'running', 'done', 'placed')
@@ -300,6 +301,9 @@ def place(job_id):
     if job['status'] != 'done':
         raise EncodeError("Aucune sortie à placer")
     target = os.path.join(os.path.dirname(job['input']), os.path.basename(job['output']))
+    if target == job['input']:
+        # x265 recompressé sous le même nom : nom provisoire tant que l'original est là
+        target = target[:-len('.mkv')] + TEST_SUFFIX
     if os.path.exists(target):
         raise EncodeError("Un fichier porte déjà ce nom à côté de l'original")
     _copy_ownership(job['input'], job['output'])
@@ -319,7 +323,12 @@ def replace(job_id):
     if job['status'] == 'done':
         place(job_id)
         job = get_job(job_id)
-    os.remove(job['input'])
+    if job['output'] == job['input'][:-len('.mkv')] + TEST_SUFFIX:
+        os.replace(job['output'], job['input'])  # reprend le nom de l'original
+        _set(job_id, output=job['input'])
+        job['output'] = job['input']
+    else:
+        os.remove(job['input'])
     _clean_work(job)
     with get_db() as db:
         db.execute("DELETE FROM media_scan WHERE path = ?", (job['input'],))

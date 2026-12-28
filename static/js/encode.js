@@ -12,7 +12,8 @@ document.addEventListener('DOMContentLoaded', function () {
         partage: 'Partagé',
         deja_encode: 'Déjà encodé',
         gain_faible: 'Gain faible',
-        sortie_presente: 'Version x265 présente',
+        sortie_presente: 'Sortie déjà présente',
+        dv_bloque: 'Dolby Vision non géré',
         inconnu: 'Inconnu'
     };
 
@@ -202,15 +203,22 @@ document.addEventListener('DOMContentLoaded', function () {
         const bitrate = file.video_mbps ? ` · vidéo ${file.video_mbps} Mbit/s` : '';
         const gain = file.status === 'pret' && file.gain ? ` · gain estimé ${formatSize(file.gain)}` : '';
         card.append(header,
-            element('p', 'encode-detail', `${formatSize(file.size)} · ${file.resolution}${bitrate}${gain}`),
+            element('p', 'encode-detail', `${formatSize(file.size)} · ${file.codec} · ${file.resolution}${file.hdr ? ' ' + file.hdr : ''}${bitrate}${gain}`),
             element('p', 'encode-detail', file.folder),
             element('p', 'encode-detail', `Sortie : ${file.output}`));
         if (ENCODABLE.includes(file.status)) {
             const advice = file.status === 'gain_faible' ? 'Conseil : laisser tel quel'
                 : file.status !== 'pret' ? 'Conseil : encoder pour la place seulement, upload refusé'
-                : file.lossless ? 'Conseil : encoder en x265 et convertir l\'audio sans perte'
-                : 'Conseil : encoder en x265, garder l\'audio';
-            card.append(element('p', 'encode-advice', advice), encodeControls([file], 'Encoder'));
+                : `Conseil : ${file.codec === 'x265' ? 'compresser' : 'encoder en x265'}`
+                    + (file.lossless ? ' et convertir l\'audio sans perte' : ', garder l\'audio');
+            card.append(element('p', 'encode-advice', advice));
+            if (file.hdr.includes('DV') && !report.dovi_tool) {
+                card.append(element('p', 'encode-advice', 'dovi_tool absent : le Dolby Vision serait perdu'));
+            }
+            if (file.hdr.includes('HDR10+')) {
+                card.append(element('p', 'encode-advice', 'HDR10+ non traité par le script : vérifie-le sur la sortie'));
+            }
+            card.append(encodeControls([file], 'Encoder'));
         }
         return card;
     }

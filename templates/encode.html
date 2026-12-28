@@ -18,7 +18,7 @@
     <div class="encode-wrapper page">
         <div class="page-header">
             <h1>Encodage</h1>
-            <p class="subtitle">Fichiers h264 HD candidats au passage en x265</p>
+            <p class="subtitle">h264 et x265, de 720p à la 4K : passage en x265 ou compression</p>
         </div>
 
         <input type="hidden" id="csrf-token" name="csrf_token" value="{{ csrf_token() }}"/>
@@ -31,7 +31,8 @@
                 <option value="partage">Partagés (bloqués)</option>
                 <option value="gain_faible">Gain faible (débit déjà bas)</option>
                 <option value="deja_encode">Déjà encodés (upload refusé)</option>
-                <option value="sortie_presente">Version x265 présente</option>
+                <option value="sortie_presente">Sortie déjà présente</option>
+                <option value="dv_bloque">Dolby Vision non géré</option>
                 <option value="inconnu">Statut inconnu</option>
                 <option value="">Tous</option>
             </select>
