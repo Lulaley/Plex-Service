@@ -30,7 +30,8 @@ def home():
                 
                 if user_entry:
                     attributes = user_entry[0][1]
-                    rights_agreement = attributes.get('rightsAgreement', [b''])[0].decode('utf-8')
+                    from static.Controleur.ControleurLdap import plex_rights
+                    rights_agreement = plex_rights(attributes.get('rightsAgreement'))
                     write_log(f"Droits récupérés: {rights_agreement}")
                     session['rights_agreement'] = rights_agreement
                 else:

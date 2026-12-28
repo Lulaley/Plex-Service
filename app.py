@@ -70,13 +70,13 @@ def load_user(user_id):
         from static.Controleur.ControleurCache import cache
         
         # 1. Chercher dans cache Redis
-        cache_key = f"user:{user_id}"
+        cache_key = f"plex:user:{user_id}"
         user_info = cache.get(cache_key)
         
         if user_info:
             # CACHE HIT : pas d'appel LDAP
-            rights = user_info.get('rights', 'PlexService::User')
-            return User(user_id, rights)
+            rights = user_info.get('rights')
+            return User(user_id, rights) if rights else None
         
         # 2. CACHE MISS : appel LDAP
         try:
@@ -88,9 +88,12 @@ def load_user(user_id):
             if user_info:
                 # 3. Sauver dans cache pour 5 minutes
                 cache.set(cache_key, user_info, ttl=300)
-                rights = user_info.get('rights', 'PlexService::User')
+                rights = user_info.get('rights')
             else:
-                rights = 'PlexService::User'
+                rights = None
+            # Compte supprimé ou non validé : la session n'est plus acceptée
+            if not rights:
+                return None
         except Exception as e:
             write_log(f"Erreur LDAP dans load_user: {e}", "ERROR")
             rights = 'PlexService::User'
@@ -205,6 +208,13 @@ app.view_functions['auth.login'] = limiter.limit(
     methods=["POST"],
     exempt_when=lambda: get_remote_address() == '127.0.0.1',
 )(app.view_functions['auth.login'])
+
+# Inscription : 5 créations de compte par heure et par IP
+app.view_functions['auth.register'] = limiter.limit(
+    "5 per hour",
+    methods=["POST"],
+    exempt_when=lambda: get_remote_address() == '127.0.0.1',
+)(app.view_functions['auth.register'])
 
 # Enregistrer les handlers d'erreurs globaux
 from static.Controleur.ControleurErrors import register_error_handlers

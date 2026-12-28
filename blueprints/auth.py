@@ -38,7 +38,12 @@ def login():
         if ds.authenticate_user(username, password):
             # Récupérer les droits de l'utilisateur depuis LDAP (ou logique existante)
             user_info = ds.search_user(username)
-            rights = user_info.get('rights', 'PlexService::User') if user_info else 'PlexService::User'
+            rights = user_info.get('rights') if user_info else None
+            if not rights:
+                write_log(f"Connexion refusée, compte non validé: {username}", 'WARNING')
+                flash("Ton compte attend la validation d'un administrateur.", 'error')
+                ds.disconnect()
+                return render_template('index.html')
             write_log(f"Connexion réussie pour l'utilisateur: {username} (droits: {rights})")
             # Log debug pour vérifier le droit exact
             write_log(f"DEBUG DROIT: username={username}, rights={rights}")
@@ -70,9 +75,9 @@ def register():
     import re
     
     if request.method == 'POST':
-        username = request.form['username']
+        username = request.form['username'].strip()
         password = request.form['createPassword']
-        email = request.form['email']
+        email = request.form['email'].strip()
 
         write_log(f"Tentative d'inscription pour l'utilisateur: {username}")
         
@@ -97,6 +102,18 @@ def register():
             flash('Le nom d\'utilisateur ne peut contenir que des lettres, chiffres, espaces, tirets et underscores')
             return redirect(url_for('auth.login'))
         
+        # Mêmes règles que le formulaire (index.js), vérifiées aussi côté serveur
+        if not (len(password) >= 10 and re.search(r'[a-z]', password) and re.search(r'[A-Z]', password)
+                and re.search(r'\d', password) and re.search(r'[^A-Za-z0-9]', password)):
+            flash('Mot de passe : 10 caractères minimum avec majuscule, minuscule, chiffre et symbole')
+            return redirect(url_for('auth.login'))
+        if password != request.form.get('confirm_password'):
+            flash('Les mots de passe ne correspondent pas')
+            return redirect(url_for('auth.login'))
+        if not re.match(r'^[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$', email):
+            flash('Adresse email invalide')
+            return redirect(url_for('auth.login'))
+
         # Toujours haché ici : une saisie ressemblant à un hash reste un mot de passe
         hashed_password = hash_password(password)
 
@@ -110,13 +127,15 @@ def register():
 
         if ds.add_user(username, hashed_password, email):
             write_log(f"Inscription réussie pour l'utilisateur: {username}")
-            flash('Inscription réussie ! Vous pouvez maintenant vous connecter.')
+            flash("Inscription réussie ! Un administrateur doit valider ton compte.")
         else:
             write_log(f"Échec de l'inscription pour l'utilisateur: {username}", 'ERROR')
             flash('Échec de l\'inscription. Veuillez réessayer.')
         
         ds.disconnect()
         return redirect(url_for('auth.login'))
+
+    return redirect(url_for('auth.login'))
 
 @auth_bp.route('/logout')
 def logout():

@@ -44,6 +44,8 @@
                                     <span class="status-badge admin">Admin</span>
                                 {% elif user.rightsAgreement == 'PlexService::User' %}
                                     <span class="status-badge user">Utilisateur</span>
+                                {% elif user.other_app %}
+                                    <span class="status-badge other-app">Autre site</span>
                                 {% else %}
                                     <span class="status-badge pending">En attente</span>
                                 {% endif %}

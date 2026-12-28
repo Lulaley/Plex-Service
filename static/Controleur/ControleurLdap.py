@@ -1,9 +1,22 @@
 import ldap
 from ldap.filter import escape_filter_chars
+from ldap.dn import escape_dn_chars
 from .ControleurConf import ControleurConf
 from .ControleurLog import write_log
 from .ControleurCache import cache
 from .ControleurPassword import ARGON2_PREFIX, argon2_enabled, hash_password
+
+# rightsAgreement est multivalué et partagé avec d'autres applications (ex. SoloLevelingGuide::).
+# Ce site ne lit et ne modifie que ses propres valeurs.
+RIGHTS_PREFIX = 'PlexService::'
+RIGHTS_ORDER = ('PlexService::SuperAdmin', 'PlexService::Admin', 'PlexService::User')
+
+
+def plex_rights(values):
+    """Droit le plus élevé de ce site parmi les valeurs de rightsAgreement, ou None."""
+    found = {v.decode('utf-8') if isinstance(v, bytes) else v for v in values or []}
+    return next((right for right in RIGHTS_ORDER if right in found), None)
+
 
 class ControleurLdap:
     def __init__(self):
@@ -86,7 +99,7 @@ class ControleurLdap:
 
     def search_user(self, username):
         # Essayer de récupérer depuis le cache (TTL 5 min)
-        cache_key = f"user:{username}"
+        cache_key = f"plex:user:{username}"
         cached_result = cache.get(cache_key)
         if cached_result is not None:
             return cached_result
@@ -94,14 +107,15 @@ class ControleurLdap:
         try:
             self.bind_as_root()
             search_base = self.config.get_config('LDAP', 'base_dn')
-            search_filter = f"(uid={username})"
+            search_filter = f"(uid={escape_filter_chars(username)})"
             result = self.conn.search_s(search_base, ldap.SCOPE_SUBTREE, search_filter, ['uid', 'rightsAgreement'])
             if result:
                 write_log("Utilisateur trouvé")
                 # Extraction des infos LDAP
                 user_dn, attrs = result[0]
                 uid = attrs.get('uid', [None])[0]
-                rights = attrs.get('rightsAgreement', [b'PlexService::User'])[0]
+                # Sans droits, le compte attend la validation d'un administrateur
+                rights = plex_rights(attrs.get('rightsAgreement'))
                 write_log(f"DEBUG LDAP RightsAgreement brut: {rights}")
                 # Décodage bytes si nécessaire
                 if isinstance(uid, bytes):
@@ -119,6 +133,59 @@ class ControleurLdap:
         except ldap.LDAPError as e:
             write_log("Erreur lors de la recherche de l'utilisateur: " + str(e), 'ERROR')
             return None
+
+    def get_user_entry(self, username):
+        """(dn, attributs) lus sans cache, pour les actions d'administration. None si absent."""
+        try:
+            self.bind_as_root()
+            result = self.conn.search_s(self.config.get_config('LDAP', 'base_dn'), ldap.SCOPE_SUBTREE,
+                                        f"(&(objectClass=inetOrgPerson)(uid={escape_filter_chars(username)}))",
+                                        ['uid', 'rightsAgreement', 'objectClass'])
+            return result[0] if result else None
+        except ldap.LDAPError as e:
+            write_log(f"Erreur lors de la lecture de l'utilisateur: {e}", 'ERROR')
+            return None
+
+    def set_rights(self, username, new_right):
+        """
+        Remplace le droit de ce site (None : le retire). Les droits des autres applications
+        sont conservés : seules les valeurs PlexService:: sont supprimées.
+        """
+        entry = self.get_user_entry(username)
+        if not entry:
+            return False
+        dn, attrs = entry
+        old = [v for v in attrs.get('rightsAgreement', []) if v.startswith(RIGHTS_PREFIX.encode())]
+        mods = [(ldap.MOD_DELETE, 'rightsAgreement', old)] if old else []
+        if new_right:
+            mods.append((ldap.MOD_ADD, 'rightsAgreement', [new_right.encode('utf-8')]))
+        if mods and not self.modify_entry(dn, mods):
+            return False
+        cache.delete(f"plex:user:{username}")
+        cache.delete("plex:users:all")
+        return True
+
+    def user_exists(self, username):
+        """Vrai si l'uid est pris. Une erreur LDAP remonte : ne pas la confondre avec « libre »."""
+        self.bind_as_root()
+        return bool(self.conn.search_s(self.config.get_config('LDAP', 'base_dn'), ldap.SCOPE_SUBTREE,
+                                       f"(uid={escape_filter_chars(username)})", ['uid']))
+
+    def add_user(self, username, hashed_password, email):
+        """Crée un compte en attente de validation (sans rightsAgreement)."""
+        base_dn = self.config.get_config('LDAP', 'base_dn')
+        dn = f'uid={escape_dn_chars(username)},dmdName=users,{base_dn}'
+        name = username.encode('utf-8')
+        attributes = [
+            ('objectClass', [b'inetOrgPerson', b'otherUserInfos']),
+            ('uid', [name]), ('cn', [name]), ('sn', [name]),
+            ('mail', [email.encode('utf-8')]),
+            ('userPassword', [hashed_password.encode('utf-8')]),
+        ]
+        added = self.add_entry(dn, attributes)
+        if added:
+            cache.delete("plex:users:all")
+        return bool(added)
 
     def add_entry(self, dn, attributes):
         try:
@@ -171,9 +238,11 @@ class ControleurLdap:
         try:
             self.bind_as_root()
             base_dn = self.config.get_config('LDAP', 'base_dn')
-            dn = f'uid={username},dmdName=users,{base_dn}'
+            dn = f'uid={escape_dn_chars(username)},dmdName=users,{base_dn}'
             mod_attrs = [(ldap.MOD_ADD, attribute, value.encode('utf-8'))]
             self.conn.modify_s(dn, mod_attrs)
+            cache.delete(f"plex:user:{username}")
+            cache.delete("plex:users:all")
             write_log(f"Attribut {attribute} ajouté pour l'utilisateur {username}")
             return True
         except ldap.LDAPError as e:
@@ -184,14 +253,14 @@ class ControleurLdap:
         try:
             self.bind_as_root()
             base_dn = self.config.get_config('LDAP', 'base_dn')
-            dn = f'uid={username},dmdName=users,{base_dn}'
+            dn = f'uid={escape_dn_chars(username)},dmdName=users,{base_dn}'
             mod_attrs = [(ldap.MOD_REPLACE, attribute, value.encode('utf-8'))]
             self.conn.modify_s(dn, mod_attrs)
             write_log(f"Attribut {attribute} remplacé pour l'utilisateur {username}")
             
             # Invalider le cache pour cet utilisateur et la liste complète
-            cache.delete(f"user:{username}")
-            cache.delete("users:all")
+            cache.delete(f"plex:user:{username}")
+            cache.delete("plex:users:all")
             
             return True
         except ldap.LDAPError as e:
@@ -216,7 +285,7 @@ class ControleurLdap:
             base_dn = self.config.get_config('LDAP', 'base_dn')
             
             # Chercher l'utilisateur pour obtenir son vrai DN
-            search_filter = f"(uid={username})"
+            search_filter = f"(uid={escape_filter_chars(username)})"
             result = self.conn.search_s(base_dn, ldap.SCOPE_SUBTREE, search_filter, ['uid'])
             
             if not result:
@@ -232,8 +301,8 @@ class ControleurLdap:
             write_log(f"Utilisateur {username} supprimé de la base LDAP")
             
             # Invalider le cache pour cet utilisateur et la liste complète
-            cache.delete(f"user:{username}")
-            cache.delete("users:all")
+            cache.delete(f"plex:user:{username}")
+            cache.delete("plex:users:all")
             
             return True
         except ldap.NO_SUCH_OBJECT:
@@ -245,7 +314,7 @@ class ControleurLdap:
 
     def get_all_users(self):
         # Essayer de récupérer depuis le cache (TTL 2 min car change souvent)
-        cache_key = "users:all"
+        cache_key = "plex:users:all"
         cached_users = cache.get(cache_key)
         if cached_users is not None:
             return cached_users
@@ -253,11 +322,15 @@ class ControleurLdap:
         try:
             self.bind_as_root()
             base_dn = self.config.get_config('LDAP', 'base_dn')
-            search_filter = "(&(objectClass=inetOrgPerson)(RightsAgreement=PlexService::*))"
-            result = self.conn.search_s(base_dn, ldap.SCOPE_SUBTREE, search_filter, ['uid', 'cn', 'mail', 'RightsAgreement'])
+            search_filter = "(objectClass=inetOrgPerson)"
+            result = self.conn.search_s(base_dn, ldap.SCOPE_SUBTREE, search_filter, ['uid', 'cn', 'mail', 'rightsAgreement'])
             users = []
             for dn, entry in result:
                 user = {attr: entry[attr][0].decode('utf-8') for attr in entry}
+                # Vide : en attente de validation pour ce site
+                user['rightsAgreement'] = plex_rights(entry.get('rightsAgreement')) or ''
+                # Compte d'une autre application sans accès ici : ce n'est pas une demande en attente
+                user['other_app'] = not user['rightsAgreement'] and bool(entry.get('rightsAgreement'))
                 users.append(user)
             write_log("Liste des utilisateurs récupérée")
             # Mettre en cache pour 2 minutes

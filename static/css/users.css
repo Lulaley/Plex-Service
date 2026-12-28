@@ -271,3 +271,8 @@
     }
 }
 
+
+.status-badge.other-app {
+    background: rgba(255, 255, 255, 0.12);
+    color: #cbd5e1;
+}
