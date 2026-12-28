@@ -161,6 +161,20 @@ attributetype ( 1.2.250.1.49.5.25 NAME 'wishId'
   EQUALITY caseIgnoreMatch
   SYNTAX 1.3.6.1.4.1.1466.115.121.1.15 )
 
+# define the tmdbId attribute
+attributetype ( 1.2.250.1.49.5.26 NAME 'tmdbId'
+  DESC 'TMDB identifier of the movie or series'
+  EQUALITY integerMatch
+  ORDERING integerOrderingMatch
+  SYNTAX 1.3.6.1.4.1.1466.115.121.1.27 SINGLE-VALUE )
+
+# define the filePath attribute
+attributetype ( 1.2.250.1.49.5.27 NAME 'filePath'
+  DESC 'Path of the media file or folder on the server'
+  EQUALITY caseExactMatch
+  SUBSTR caseExactSubstringsMatch
+  SYNTAX 1.3.6.1.4.1.1466.115.121.1.15 )
+
 # define the otherUserInfos objectclass
 objectclass ( 1.2.250.1.49.6.1 NAME 'otherUserInfos'
   DESC 'Object class for additional user information'
@@ -172,28 +186,28 @@ objectclass ( 1.2.250.1.49.6.2 NAME 'movie'
   DESC 'Object class for movies'
   SUP top STRUCTURAL
   MUST ( cn $ plexTitle $ releaseDate )
-  MAY ( plexDescription $ genre $ director $ duration $ quality $ languages $ subtitles $ actors ) )
+  MAY ( plexDescription $ genre $ director $ duration $ quality $ languages $ subtitles $ actors $ tmdbId $ filePath ) )
 
 # define the series objectclass
 objectclass ( 1.2.250.1.49.6.3 NAME 'series'
   DESC 'Object class for series'
   SUP top STRUCTURAL
   MUST ( cn $ plexTitle $ releaseDate )
-  MAY ( plexDescription $ genre $ director $ duration $ quality $ languages $ subtitles $ actors $ seasonNumber $ episodeNumber $ seasons $ totalSeasons $ totalEpisodes ) )
+  MAY ( plexDescription $ genre $ director $ duration $ quality $ languages $ subtitles $ actors $ seasonNumber $ episodeNumber $ seasons $ totalSeasons $ totalEpisodes $ tmdbId $ filePath ) )
 
 # define the season objectclass
 objectclass ( 1.2.250.1.49.6.4 NAME 'season'
   DESC 'Object class for seasons'
   SUP top STRUCTURAL
   MUST ( cn $ plexTitle $ releaseDate $ seasonNumber )
-  MAY ( plexDescription $ genre $ director $ duration $ quality $ languages $ subtitles $ actors $ episodes $ totalEpisodesInSeason ) )
+  MAY ( plexDescription $ genre $ director $ duration $ quality $ languages $ subtitles $ actors $ episodes $ totalEpisodesInSeason $ tmdbId $ filePath ) )
 
 # define the episode objectclass
 objectclass ( 1.2.250.1.49.6.5 NAME 'episode'
   DESC 'Object class for episodes'
   SUP top STRUCTURAL
   MUST ( cn $ plexTitle $ releaseDate $ seasonNumber $ episodeNumber )
-  MAY ( plexDescription $ genre $ director $ duration $ quality $ languages $ subtitles $ actors ) )
+  MAY ( plexDescription $ genre $ director $ duration $ quality $ languages $ subtitles $ actors $ tmdbId $ filePath ) )
 
 # define the wish objectclass
 objectclass ( 1.2.250.1.49.6.6 NAME 'wish'
