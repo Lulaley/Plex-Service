@@ -976,7 +976,8 @@ class BlazeUpload:
                      ('Réalisateur(s)', names(c for c in crew if c.get('job') == 'Director')),
                      ('Scénariste(s)', names((c for c in crew if c.get('department') == 'Writing'), 3)),
                      ('Acteurs', cast),
-                     ('Note des spectateurs', note)]
+                     ('Note des spectateurs', note),
+                     ('TMDB', f"[url=https://www.themoviedb.org/movie/{t.get('id')}]Fiche du Film[/url]")]
         else:
             title = t.get('name', '')
             first_air = t.get('first_air_date') or ''
@@ -1001,7 +1002,8 @@ class BlazeUpload:
                       None,
                       ('Créateur(s)', names(t.get('created_by', []))),
                       ('Acteurs', cast),
-                      ('Note des spectateurs', note)]
+                      ('Note des spectateurs', note),
+                      ('TMDB', f"[url=https://www.themoviedb.org/tv/{t.get('id')}]Fiche de la Série TV[/url]")]
 
         def lines(pairs):
             return '\n'.join('' if pair is None else f"{pair[0]} : [i]{pair[1]}[/i]" for pair in pairs)
@@ -1025,21 +1027,15 @@ class BlazeUpload:
         if v_ref.get('color_transfer') == 'smpte2084': hdr_tags.append('HDR10')
         if v_ref.get('color_transfer') == 'arib-std-b67': hdr_tags.append('HLG')
 
-        lowered = self.folder_name.lower()
-        codec = v_ref.get('codec_name')
-        if codec == 'hevc':
-            codec_str = 'x265' if 'x265' in lowered else 'HEVC'
-        elif codec == 'h264':
-            codec_str = 'x264' if 'x264' in lowered else 'AVC'
-        else:
-            codec_str = self._format_video_codec(codec)
+        total_rates = [int(d['format']['bit_rate']) // 1000 for d in self.tech_data if d['format'].get('bit_rate')]
 
         technique = [('Source', 'Inconnue' if self.source == 'UNKNOWN' else self._guess_source_tag()),
                      ('Résolution', resolution_label(v_ref))]
         if hdr_tags:
             technique.append(('HDR', ' / '.join(hdr_tags)))
-        technique += [('Codec vidéo', codec_str),
+        technique += [('Codec vidéo', self._format_video_codec(v_ref.get('codec_name'))),
                       ('Débit vidéo', f"{sum(video_rates) // len(video_rates)} kb/s" if video_rates else 'N/A'),
+                      ('Débit global', f"{sum(total_rates) // len(total_rates)} kb/s" if total_rates else 'N/A'),
                       ('Conteneur', os.path.splitext(self.video_files[0])[1].lstrip('.').upper())]
 
         def table(header, rows):
@@ -1100,15 +1096,24 @@ class BlazeUpload:
         else:
             found = re.search(r'-([^-.\s]+)$', self.folder_name)
             team = found.group(1) if found else 'N/A'
-        release = [('Release', self.folder_name), ('Team', team)]
+        release = [('Release', self.folder_name), ('Team', team),
+                   ('Source / Release', 'Inconnue' if self.source == 'UNKNOWN' else self.source)]
         if self.origin:
             release.append(('Release d\'origine', self.origin))  # exigée par c411
-        release += [('Taille totale', f"{sum(sizes) / 1024**3:.1f}".replace('.', ',') + ' Go'),
+        if self.work_type in ('1', '2'):
+            release.append(('Réencodage par', MY_NAME))
+        release += [('Poids total', f"{sum(sizes) / 1024**3:.2f} GiB"),
                     ('Nombre de fichier(s)', len(self.video_files))]
+
+        synopsis = overview or 'Aucun résumé disponible.'
+        photos = ' '.join(f"[img]https://image.tmdb.org/t/p/w138_and_h175_face{a['profile_path']}[/img]"
+                          for a in credits.get('cast', [])[:4] if a.get('profile_path'))
+        if photos:
+            synopsis += '\n\n' + photos
 
         sections = [
             ('Informations', lines(infos)),
-            ('Synopsis', overview or 'Aucun résumé disponible.'),
+            ('Synopsis', synopsis),
             ('Informations techniques', lines(technique)),
             ('Langue(s)', table(('#', 'Langue', 'Canaux', 'Codec', 'Bitrate', 'Sample Rate'), audio_rows)),
         ]
