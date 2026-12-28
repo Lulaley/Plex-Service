@@ -4,6 +4,7 @@ Fournit un décorateur et des handlers Flask pour logger les erreurs de manière
 """
 from functools import wraps
 from flask import jsonify
+from flask_wtf.csrf import CSRFError
 from static.Controleur.ControleurLog import write_log
 import traceback
 
@@ -96,6 +97,20 @@ def register_error_handlers(app):
             return jsonify({'error': str(e), 'trace': traceback.format_exc()}), 500
         # Mode prod : message générique sécurisé
         return _erreur_500()
+
+    @app.errorhandler(CSRFError)
+    def handle_csrf(e):
+        """
+        Jeton CSRF refusé : la requête reste rejetée.
+        Sur la connexion et l'inscription, on recharge le formulaire au lieu de
+        répondre 400, sinon fail2ban bannit un utilisateur dont la page a expiré.
+        """
+        from flask import request, flash, redirect, url_for
+        write_log(f"Jeton CSRF refusé: {e.description} - URL: {request.path}", "WARNING")
+        if request.endpoint in ('auth.login', 'auth.register'):
+            flash('La page avait expiré. Recommencez.', 'error')
+            return redirect(url_for('auth.login'))
+        return e
 
     @app.errorhandler(404)
     def handle_404(e):

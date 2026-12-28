@@ -142,4 +142,6 @@ def logout():
     username = session.get('username', 'Utilisateur inconnu')
     write_log(f"Déconnexion de l'utilisateur: {username}")
     session.clear()
+    # Après clear() : logout_user marque le cookie "se souvenir de moi" à supprimer
+    logout_user()
     return redirect(url_for('auth.login'))
