@@ -60,7 +60,7 @@ def check_new_users():
 
     ldap = ControleurLdap()
     users = ldap.get_all_users()
-    new_users_count = sum(1 for user in users if not user.get('rightsAgreement') and not user.get('other_app'))
+    new_users_count = sum(1 for user in users if not user.get('rightsAgreement'))
     ldap.disconnect()
     return jsonify({'new_users_count': new_users_count})
 

@@ -326,11 +326,13 @@ class ControleurLdap:
             result = self.conn.search_s(base_dn, ldap.SCOPE_SUBTREE, search_filter, ['uid', 'cn', 'mail', 'rightsAgreement'])
             users = []
             for dn, entry in result:
+                # Compte d'une autre application sans droit PlexService:: : pas affiché ici.
+                # Un compte sans aucun droit est une inscription à valider : il reste listé.
+                if entry.get('rightsAgreement') and not plex_rights(entry['rightsAgreement']):
+                    continue
                 user = {attr: entry[attr][0].decode('utf-8') for attr in entry}
                 # Vide : en attente de validation pour ce site
                 user['rightsAgreement'] = plex_rights(entry.get('rightsAgreement')) or ''
-                # Compte d'une autre application sans accès ici : ce n'est pas une demande en attente
-                user['other_app'] = not user['rightsAgreement'] and bool(entry.get('rightsAgreement'))
                 users.append(user)
             write_log("Liste des utilisateurs récupérée")
             # Mettre en cache pour 2 minutes
