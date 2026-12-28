@@ -159,3 +159,24 @@
     margin-top: 10px;
     accent-color: var(--accent);
 }
+
+/* Chrome et Firefox : couleurs explicites, accent-color seul n'est pas toujours appliqué */
+.encode-progress {
+    appearance: none;
+    border: none;
+    background: var(--surface-sunken);
+    border-radius: 7px;
+    overflow: hidden;
+}
+
+.encode-progress::-webkit-progress-bar {
+    background: var(--surface-sunken);
+}
+
+.encode-progress::-webkit-progress-value {
+    background: var(--accent);
+}
+
+.encode-progress::-moz-progress-bar {
+    background: var(--accent);
+}

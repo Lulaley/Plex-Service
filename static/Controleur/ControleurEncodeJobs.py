@@ -346,6 +346,21 @@ def recover():
         _set(job['id'], status='error', error="Interrompu par un redémarrage, relance-le")
 
 
+def is_4k(job_id):
+    """Vrai si la source est en 4K, d'après l'analyse."""
+    with get_db() as db:
+        row = db.execute("SELECT s.width, s.height FROM encode_jobs j JOIN media_scan s ON s.path = j.input "
+                         "WHERE j.id = ?", (job_id,)).fetchone()
+    return bool(row and ((row['width'] or 0) >= 3200 or (row['height'] or 0) >= 2000))
+
+
+def peek_job():
+    """Prochain travail en attente, sans le démarrer."""
+    with get_db() as db:
+        row = db.execute("SELECT id FROM encode_jobs WHERE status = 'queued' ORDER BY id LIMIT 1").fetchone()
+    return row['id'] if row else None
+
+
 def next_job():
     with get_db() as db:
         row = db.execute("SELECT id FROM encode_jobs WHERE status = 'queued' ORDER BY id LIMIT 1").fetchone()
