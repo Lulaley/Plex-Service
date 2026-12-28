@@ -44,6 +44,26 @@ def handle_errors(default_message="Une erreur est survenue"):
     return decorator
 
 
+def _reponse_erreur(code, titre, message):
+    """
+    Page HTML pour une navigation du navigateur, JSON pour les scripts.
+    Aucun détail technique n'est renvoyé : il reste dans les logs.
+    """
+    from flask import request, render_template
+
+    # Navigation navigateur (Accept: text/html) → page HTML
+    # fetch/AJAX (Accept: */* ou JSON) → JSON pour les scripts
+    wants_html = request.accept_mimetypes.best_match(['application/json', 'text/html']) == 'text/html'
+    if wants_html and not request.is_json and request.headers.get('X-Requested-With') != 'XMLHttpRequest':
+        return render_template('errors/error.html', code=code, titre=titre, message=message), code
+    return jsonify({'error': titre}), code
+
+
+def _erreur_500():
+    return _reponse_erreur(500, 'Erreur serveur interne',
+                           "Quelque chose s'est mal passé. Le détail est dans les logs du serveur.")
+
+
 def register_error_handlers(app):
     """
     Enregistre les handlers d'erreurs globaux pour l'application Flask.
@@ -74,36 +94,25 @@ def register_error_handlers(app):
         if app.debug:
             # Mode dev : montrer l'erreur complète
             return jsonify({'error': str(e), 'trace': traceback.format_exc()}), 500
-        else:
-            # Mode prod : message générique sécurisé
-            return jsonify({'error': 'Erreur serveur interne'}), 500
-    
+        # Mode prod : message générique sécurisé
+        return _erreur_500()
+
     @app.errorhandler(404)
     def handle_404(e):
         """Handler pour les erreurs 404."""
-        from flask import request, render_template
+        from flask import request
         write_log(f"Erreur 404: {e} - URL: {request.url if request else 'unknown'}", "WARNING")
-        
-        # Si requête JSON/AJAX → retourner JSON
-        if request.is_json or request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-            return jsonify({'error': 'Page non trouvée'}), 404
-        
-        # Sinon → retourner page HTML (redirection vers login)
-        return render_template('index.html'), 404
-    
+        return _reponse_erreur(404, 'Page non trouvée',
+                               "Cette page n'existe pas ou a été déplacée.")
+
     @app.errorhandler(403)
     def handle_403(e):
         """Handler pour les erreurs 403 Forbidden."""
-        from flask import request, render_template
+        from flask import request
         write_log(f"Erreur 403: Accès refusé - URL: {request.url}", "WARNING")
+        return _reponse_erreur(403, 'Accès refusé',
+                               "Vous n'avez pas les droits nécessaires pour cette page.")
 
-        # Navigation navigateur (Accept: text/html) → page HTML
-        # fetch/AJAX (Accept: */* ou JSON) → JSON pour les scripts
-        wants_html = request.accept_mimetypes.best_match(['application/json', 'text/html']) == 'text/html'
-        if wants_html and not request.is_json and request.headers.get('X-Requested-With') != 'XMLHttpRequest':
-            return render_template('403.html'), 403
-        return jsonify({'error': 'Accès refusé'}), 403
-    
     @app.errorhandler(429)
     def handle_429(e):
         """Handler pour les dépassements de rate limit (Flask-Limiter)."""
@@ -123,6 +132,6 @@ def register_error_handlers(app):
         """Handler pour les erreurs 500."""
         error_msg = f"Erreur 500: {str(e)}"
         write_log(error_msg, "ERROR")
-        return jsonify({'error': 'Erreur serveur interne'}), 500
+        return _erreur_500()
     
     write_log("Handlers d'erreurs globaux enregistrés")

@@ -12,32 +12,7 @@
 }
 
 .encode-button {
-    background-color: var(--accent);
-    color: var(--on-accent);
-    border: none;
     padding: 12px 24px;
-    border-radius: 10px;
-    font-weight: 600;
-    cursor: pointer;
-    min-height: 44px;
-}
-
-.encode-button:hover {
-    background-color: var(--accent-hover);
-}
-
-.encode-button:disabled {
-    opacity: 0.6;
-    cursor: wait;
-}
-
-.encode-filter {
-    padding: 10px 14px;
-    border-radius: 10px;
-    border: 2px solid var(--border-soft);
-    background-color: var(--surface-solid);
-    color: var(--text);
-    min-height: 44px;
 }
 
 .encode-status {
@@ -120,14 +95,7 @@
 }
 
 .encode-button.secondary {
-    background: none;
-    color: var(--accent);
-    border: 1px solid var(--accent-soft);
     padding: 8px 14px;
-}
-
-.encode-button.secondary:hover {
-    background: rgba(255, 153, 0, 0.15);
 }
 
 .encode-advice {

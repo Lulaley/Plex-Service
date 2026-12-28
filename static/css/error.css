@@ -1,0 +1,31 @@
+/* Pages 403, 404 et 500 */
+body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.error-box {
+    width: 100%;
+    max-width: 520px;
+    padding: clamp(24px, 6vw, 40px);
+    text-align: center;
+    animation: fadeInScale 0.4s ease;
+}
+
+.error-code {
+    margin: 0;
+    color: var(--accent);
+    font-size: clamp(4em, 20vw, 6em);
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.error-box h1 {
+    margin: 8px 0 12px;
+}
+
+.error-box .btn-primary {
+    margin-top: 28px;
+}

@@ -16,6 +16,8 @@
     --on-accent: #1a1a1a;   /* Texte sur fond orange : contraste 8:1 (blanc : 2:1) */
     --danger: #dc2626;
     --danger-hover: #b91c1c;
+    --success: #10b981;
+    --success-hover: #059669;
     --text: #fff;
     --text-soft: #cbd5e1;
     --text-muted: #aab6c5;
@@ -23,6 +25,7 @@
 
     /* Formes */
     --radius-sm: 8px;
+    --radius-control: 10px;  /* Boutons et champs */
     --radius: 12px;
     --radius-lg: 16px;
     --shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
@@ -110,6 +113,149 @@ textarea {
     background: rgba(255, 255, 255, 0.05);
     border-radius: var(--radius);
     border: 2px dashed var(--border-soft);
+}
+
+/* --- Boutons ---
+   Un seul aspect partout. Le CSS de la page ne règle que la taille et la place. */
+.btn-primary,
+.btn-secondary,
+.btn-submit,
+.btn,
+.btn-stop,
+.encode-button,
+.upload-button,
+.request-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 10px 20px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background-color: var(--accent);
+    color: var(--on-accent);
+    font-family: inherit;
+    font-size: 1em;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.btn-primary:hover,
+.btn-submit:hover,
+.btn:hover,
+.encode-button:hover,
+.upload-button:hover,
+.request-button:hover {
+    background-color: var(--accent-hover);
+}
+
+.btn-primary:active,
+.btn-secondary:active,
+.btn-submit:active,
+.btn:active,
+.btn-stop:active,
+.encode-button:active,
+.upload-button:active,
+.request-button:active {
+    transform: scale(0.98);
+}
+
+.encode-button:disabled,
+.upload-button:disabled,
+.btn-primary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+/* Action secondaire : contour orange */
+.encode-button.secondary,
+.upload-button.secondary {
+    background-color: transparent;
+    border-color: var(--accent-soft);
+    color: var(--accent);
+}
+
+.encode-button.secondary:hover,
+.upload-button.secondary:hover {
+    background-color: rgba(255, 153, 0, 0.15);
+}
+
+/* Action destructive */
+.btn-stop,
+.btn-delete,
+.btn-primary.cancel {
+    background-color: var(--danger);
+    color: var(--text);
+}
+
+.btn-stop:hover,
+.btn-delete:hover,
+.btn-primary.cancel:hover {
+    background-color: var(--danger-hover);
+}
+
+/* Action de validation */
+.btn-validate {
+    background-color: var(--success);
+    color: var(--on-accent);
+}
+
+.btn-validate:hover {
+    background-color: var(--success-hover);
+}
+
+/* --- Champs de saisie --- */
+input[type="text"],
+input[type="password"],
+input[type="email"],
+input[type="file"],
+select,
+textarea {
+    min-height: 44px;
+    padding: 10px 14px;
+    border: 2px solid var(--accent-soft);
+    border-radius: var(--radius-control);
+    background-color: var(--surface-solid);
+    color: var(--text);
+    font-size: 1em;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+input[type="text"]:focus,
+input[type="password"]:focus,
+input[type="email"]:focus,
+input[type="file"]:focus,
+select:focus,
+textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(255, 153, 0, 0.25);
+}
+
+/* Bouton natif « Choisir un fichier » */
+input[type="file"]::file-selector-button {
+    margin-right: 12px;
+    padding: 6px 12px;
+    border: 1px solid var(--accent-soft);
+    border-radius: var(--radius-sm);
+    background-color: transparent;
+    color: var(--accent);
+    font-family: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+input::placeholder,
+textarea::placeholder {
+    color: var(--text-muted);
+}
+
+select option {
+    background-color: var(--surface-solid);
+    color: var(--text);
 }
 
 /* --- Accessibilité --- */

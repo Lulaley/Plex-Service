@@ -167,7 +167,7 @@ csrf = CSRFProtect(app)
 csp = {
     'default-src': "'self'",
     'script-src': "'self'",  # Aucun script ni handler inline : tout passe par static/js
-    'style-src': ["'self'", "'unsafe-inline'"],  # Attributs style="" encore présents dans les templates
+    'style-src': "'self'",   # Aucun style inline : tout passe par static/css
     'img-src': ["'self'", 'data:', 'https:'],
     'font-src': ["'self'", 'data:'],
 }

@@ -54,7 +54,7 @@
     background: none;
     border: 1px solid var(--accent-soft);
     color: var(--accent);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-control);
     cursor: pointer;
 }
 
@@ -76,50 +76,12 @@
     grid-column: 1 / -1;
 }
 
-.upload-form input,
-.upload-form select,
-.bbcode textarea {
-    padding: 10px 12px;
-    border-radius: 10px;
-    border: 2px solid var(--border-soft);
-    background-color: var(--surface-solid);
-    color: var(--text);
-    font-size: 1em;
-}
-
 .upload-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 10px;
     margin-top: 14px;
-}
-
-.upload-button {
-    display: inline-block;
-    background-color: var(--accent);
-    color: var(--on-accent);
-    border: none;
-    padding: 12px 20px;
-    border-radius: 10px;
-    font-weight: 600;
-    cursor: pointer;
-    text-decoration: none;
-}
-
-.upload-button:hover {
-    background-color: var(--accent-hover);
-}
-
-.upload-button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
-.upload-button.secondary {
-    background: none;
-    color: var(--accent);
-    border: 1px solid var(--accent-soft);
 }
 
 .preview-files {

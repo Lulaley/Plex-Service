@@ -18,12 +18,12 @@
             <img src="{{ url_for('static', filename='images/plex-fleche.png') }}" alt="Plex Logo">
         </div>
         
-        <div id="buttons" class="buttons-wrapper" style="display: none;">
+        <div id="buttons" class="buttons-wrapper">
             <button class="btn-primary" id="connexion">🔐 Connexion</button>
             <button class="btn-secondary" id="creer">✨ Créer un compte</button>
         </div>
         
-        <div id="login-form" class="form-card card" style="display: none;">
+        <div id="login-form" class="form-card card">
             <h2>Connexion</h2>
             <form action="/index" method="post" autocomplete="on">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
@@ -72,7 +72,7 @@
                     <span class="toggle-password">👁️</span>
                 </div>
                 <div class="submit-container">
-                    <input type="submit" id="submit-btn" class="btn-submit" value="Créer un compte" style="display: none;">
+                    <input type="submit" id="submit-btn" class="btn-submit" value="Créer un compte">
                     <span class="tooltiptext" id="username-tooltip">Nom d'utilisateur requis</span>
                     <span class="tooltiptext" id="email-tooltip">Email invalide</span>
                     <span class="tooltiptext" id="createPassword-tooltip">Mot de passe requis</span>

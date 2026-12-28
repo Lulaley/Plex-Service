@@ -43,51 +43,27 @@ body {
 
 .btn-primary,
 .btn-secondary {
-    padding: 16px clamp(16px, calc(0.729rem + 1.205vw), 24px);
-    border: none;
-    border-radius: 12px;
-    font-size: 1.1em;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.3s ease;
     width: 100%;
-    box-sizing: border-box;
+    padding: 16px clamp(16px, calc(0.729rem + 1.205vw), 24px);
+    font-size: 1.1em;
 }
 
-.btn-primary {
-    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 100%);
-    color: var(--on-accent);
-    box-shadow: 0 6px 20px rgba(255, 153, 0, 0.4);
+/* Bascule Connexion / Créer un compte : contour tant que non choisi */
+.btn-primary:not(.active),
+.btn-secondary:not(.active) {
+    background-color: transparent;
+    border-color: var(--accent-soft);
+    color: var(--accent);
 }
 
-.btn-primary:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 10px 30px rgba(255, 153, 0, 0.6);
+.btn-primary:not(.active):hover,
+.btn-secondary:not(.active):hover {
+    background-color: rgba(255, 153, 0, 0.15);
 }
 
-.btn-primary:not(.active) {
-    background: rgba(255, 255, 255, 0.1);
-    color: white;
-    border: 2px solid rgba(255, 255, 255, 0.3);
-    box-shadow: none;
-}
-
-.btn-secondary {
-    background: rgba(255, 255, 255, 0.1);
-    color: white;
-    border: 2px solid rgba(255, 255, 255, 0.3);
-}
-
-.btn-secondary:hover {
-    background: rgba(255, 255, 255, 0.15);
-    border-color: rgba(255, 255, 255, 0.5);
-    transform: translateY(-2px);
-}
-
+.btn-primary.active,
 .btn-secondary.active {
-    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 100%);
-    border: none;
-    box-shadow: 0 6px 20px rgba(255, 153, 0, 0.4);
+    background-color: var(--accent);
     color: var(--on-accent);
 }
 
@@ -115,25 +91,8 @@ input[type="password"],
 input[type="email"] {
     display: block;
     padding: 14px 18px;
-    border: 2px solid rgba(255, 153, 0, 0.3);
-    border-radius: 10px;
-    font-size: 1em;
     width: 100%;
-    box-sizing: border-box;
-    background-color: rgba(30, 40, 50, 0.8);
-    color: #fff;
-    font-family: inherit;
-    transition: all 0.3s ease;
     opacity: 1;
-}
-
-input[type="text"]:focus,
-input[type="password"]:focus,
-input[type="email"]:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgba(255, 153, 0, 0.2);
-    background-color: rgba(30, 40, 50, 0.95);
 }
 
 .submit-container {
@@ -145,26 +104,12 @@ input[type="email"]:focus {
 }
 
 .btn-submit {
-    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 100%);
-    color: var(--on-accent);
-    border: none;
     padding: 14px clamp(24px, calc(1.229rem + 1.205vw), 32px);
-    border-radius: 10px;
     font-size: 1.05em;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    box-shadow: 0 4px 15px rgba(255, 153, 0, 0.3);
 }
 
 .btn-submit:hover {
-    background: linear-gradient(135deg, var(--accent-hover) 0%, #ff5500 100%);
     transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(255, 153, 0, 0.5);
-}
-
-.btn-submit:active {
-    transform: translateY(0);
 }
 
 .password-container {
@@ -346,3 +291,10 @@ input[type="email"]:focus {
     }
 }
 
+
+/* Masqués au chargement, affichés par index.js */
+#buttons,
+#login-form,
+#submit-btn {
+    display: none;
+}
