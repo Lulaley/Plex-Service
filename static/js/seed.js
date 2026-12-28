@@ -298,7 +298,8 @@ document.addEventListener('DOMContentLoaded', function () {
         `;
 
         // Remplissage via textContent (échappement automatique)
-        card.querySelector('.seed-name').textContent = seed.name;
+        // Titre sans l'extension du fichier .torrent
+        card.querySelector('.seed-name').textContent = seed.name.replace(/(\.tracker)?\.torrent$/i, '');
         card.querySelector('.seed-path').textContent = seed.data_path;
         const statusBadge = card.querySelector('.status-badge');
         statusBadge.classList.add(seed.is_active ? 'active' : 'inactive');
