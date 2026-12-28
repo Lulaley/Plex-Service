@@ -61,8 +61,45 @@ sed -i '1i modulepath /opt/openldap/libexec/openldap\nmoduleload argon2 m=19456 
 Ensuite, partie F (site). Le mot de passe root peut rester tel quel, ou être remplacé par un hash
 Argon2 (partie D).
 
+### Puis fermer l'accès anonyme et limiter l'écoute
+
+Sans règle `access`, n'importe qui peut lire l'annuaire, hash compris. Un fichier `.acl` qui n'est
+pas inclus ne sert à rien. Vérifier la configuration :
+
+```bash
+CONF=/opt/openldap/etc/openldap/slapd.conf
+grep -nE '^(access|include.*acl)' $CONF
+```
+
+Si rien ne s'affiche :
+
+```bash
+cp -p $CONF $CONF.avant-acl
+cat >> $CONF <<'FIN'
+
+access to attrs=userPassword
+        by self write
+        by anonymous auth
+        by * none
+access to *
+        by self read
+        by * none
+FIN
+/opt/openldap/sbin/slaptest -u -f $CONF && systemctl restart slapd
+```
+
+Si seul ce serveur utilise l'annuaire, écouter en local uniquement :
+
+```bash
+UNIT=/etc/systemd/system/slapd.service
+cp -p $UNIT $UNIT.avant-local
+sed -i 's|-h "[^"]*"|-h "ldap://127.0.0.1:389/ ldapi:///"|' $UNIT
+systemctl daemon-reload && systemctl restart slapd
+ss -ltnp | grep slapd      # doit afficher 127.0.0.1:389
+```
+
 Les parties A, D, E et G ci-dessous concernent surtout une installation neuve. Le `slapd.conf` du
-dépôt charge `chimea.schema` : sur un serveur qui utilise `blaze.schema`, ne pas l'installer tel quel.
+dépôt est une configuration complète : sur un serveur existant, garder la sienne.
 
 ## A. Avant de mettre à jour : relever l'existant et sauvegarder
 
@@ -148,7 +185,7 @@ Le lien `/opt/openldap` désigne la version active.
 ln -sfn /opt/openldap-$VERSION /opt/openldap
 mkdir -p /opt/openldap/var/run
 cp $DEPOT/ldap/slapd.conf      /opt/openldap/etc/openldap/slapd.conf
-cp $DEPOT/ldap/chimea.schema   /opt/openldap/etc/openldap/schema/
+cp $DEPOT/ldap/blaze.schema   /opt/openldap/etc/openldap/schema/
 cp $DEPOT/ldap/ldap.conf       /opt/openldap/etc/openldap/ldap.conf
 ln -sfn /opt/openldap/etc/openldap/ldap.conf /etc/ldap/ldap.conf
 ```
@@ -231,7 +268,7 @@ Vérification (le mot de passe root est demandé) :
 
 ```bash
 systemctl status slapd --no-pager | head -5
-/opt/openldap/bin/ldapsearch -ZZ -H ldap://127.0.0.1 -D cn=root,dc=chimea-world,dc=fr -W \
+/opt/openldap/bin/ldapsearch -ZZ -H ldap://127.0.0.1 -D cn=root,dc=blaze-world,dc=fr -W \
     -b dc=fr dn | grep -c '^dn:'
 ```
 
@@ -259,8 +296,8 @@ la nouvelle valeur et remet l'ancienne si la connexion échoue avec elle.
 Contrôler le format d'un compte :
 
 ```bash
-/opt/openldap/bin/ldapsearch -ZZ -H ldap://127.0.0.1 -D cn=root,dc=chimea-world,dc=fr -W -LLL \
-    -b uid=NOM,dmdName=users,dc=chimea-world,dc=fr -s base userPassword \
+/opt/openldap/bin/ldapsearch -ZZ -H ldap://127.0.0.1 -D cn=root,dc=blaze-world,dc=fr -W -LLL \
+    -b uid=NOM,dmdName=users,dc=blaze-world,dc=fr -s base userPassword \
     | grep '^userPassword::' | awk '{print $2}' | base64 -d | cut -c1-17
 ```
 
@@ -272,7 +309,7 @@ Résultat attendu : `{ARGON2}$argon2id`.
 HASH=$(/opt/openldap/sbin/slappasswd -o module-path=/opt/openldap/libexec/openldap \
     -o module-load="argon2 m=19456 t=2 p=1" -h '{ARGON2}')
 cat > /root/admin.ldif <<EOF
-dn: uid=admin,dmdName=users,dc=chimea-world,dc=fr
+dn: uid=admin,dmdName=users,dc=blaze-world,dc=fr
 objectClass: inetOrgPerson
 objectClass: otherUserInfos
 uid: admin
@@ -282,7 +319,7 @@ mail: admin@example.org
 userPassword: $HASH
 rightsAgreement: PlexService::SuperAdmin
 EOF
-/opt/openldap/bin/ldapadd -ZZ -H ldap://127.0.0.1 -D cn=root,dc=chimea-world,dc=fr -W -f /root/admin.ldif
+/opt/openldap/bin/ldapadd -ZZ -H ldap://127.0.0.1 -D cn=root,dc=blaze-world,dc=fr -W -f /root/admin.ldif
 rm /root/admin.ldif
 ```
 
