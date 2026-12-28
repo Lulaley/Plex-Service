@@ -130,6 +130,9 @@ def get_stats():
                 'upload_rate': int(torrent.get('upspeed') or 0),
                 'peers': peers,
                 'seeds': int(torrent.get('num_seeds') or 0),
+                # Totaux annoncés par le tracker, pairs non connectés compris (-1 si inconnus)
+                'seeds_total': max(int(torrent.get('num_complete') or 0), 0),
+                'leechs_total': max(int(torrent.get('num_incomplete') or 0), 0),
                 'progress': float(torrent.get('progress') or 0) * 100,
                 # La BDD du site filtre sur le statut 'seeding'
                 'state': 'seeding' if state in SEEDING_STATES else state,

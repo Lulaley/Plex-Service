@@ -11,6 +11,9 @@ def update_seeds_stats_in_db(stats_by_seed):
             info.get('uploaded', 0),
             info.get('upload_rate', 0),
             info.get('peers', 0),
+            info.get('seeds', 0),
+            info.get('seeds_total', 0),
+            info.get('leechs_total', 0),
             info.get('state', 'seeding'),
             now,
             seed_id
@@ -24,6 +27,9 @@ def update_seeds_stats_in_db(stats_by_seed):
                     uploaded_size = ?,
                     upload_rate = ?,
                     peers = ?,
+                    seeds = ?,
+                    seeds_total = ?,
+                    leechs_total = ?,
                     status = ?,
                     updated_at = ?
                 WHERE id = ?
@@ -60,6 +66,9 @@ def get_all_seeds_from_sql():
                     'uploaded': row['uploaded_size'],
                     'upload_rate': row['upload_rate'],
                     'peers': row['peers'],
+                    'seeds': row['seeds'],
+                    'seeds_total': row['seeds_total'],
+                    'leechs_total': row['leechs_total'],
                     'state': row['status'],
                     'progress': 100
                 }
@@ -158,7 +167,11 @@ def init_database():
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
-        
+        columns = [c[1] for c in db.execute("PRAGMA table_info(seeds)")]
+        for column in ('seeds', 'seeds_total', 'leechs_total'):
+            if column not in columns:
+                db.execute(f"ALTER TABLE seeds ADD COLUMN {column} INTEGER DEFAULT 0")
+
         # Index pour requêtes rapides
         db.execute("CREATE INDEX IF NOT EXISTS idx_downloads_status ON downloads(status)")
         db.execute("CREATE INDEX IF NOT EXISTS idx_downloads_user ON downloads(username)")

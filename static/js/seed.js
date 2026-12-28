@@ -212,11 +212,21 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    // "connectés / total annoncé par le tracker", comme dans qBittorrent
+    function seedersLabel(stats) {
+        return `${stats.seeds || 0} / ${stats.seeds_total || 0}`;
+    }
+
+    function leechersLabel(stats) {
+        const connected = Math.max((stats.peers || 0) - (stats.seeds || 0), 0);
+        return `${connected} / ${stats.leechs_total || 0}`;
+    }
+
     function updateSeedCard(card, seed) {
         const uploadRate = seed.stats.upload_rate ? formatSpeed(seed.stats.upload_rate / 1024) : '0.00 Ko/s';
         const uploaded = seed.stats.uploaded ? formatBytes(seed.stats.uploaded) : '0 B';
-        const peers = seed.stats.peers || 0;
-        const seedsCount = seed.stats.seeds || 0;
+        const peers = leechersLabel(seed.stats);
+        const seedsCount = seedersLabel(seed.stats);
         const progress = seed.stats.progress ? seed.stats.progress.toFixed(1) : '0.0';
         const state = seed.stats.state || seed.state || 'unknown';
 
@@ -247,8 +257,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const uploadRate = seed.stats.upload_rate ? formatSpeed(seed.stats.upload_rate / 1024) : '0.00 Ko/s';
         const uploaded = seed.stats.uploaded ? formatBytes(seed.stats.uploaded) : '0 B';
-        const peers = seed.stats.peers || 0;
-        const seedsCount = seed.stats.seeds || 0;
+        const peers = leechersLabel(seed.stats);
+        const seedsCount = seedersLabel(seed.stats);
         const progress = seed.stats.progress ? seed.stats.progress.toFixed(1) : '0.0';
         const state = seed.stats.state || seed.state || 'unknown';
 
@@ -273,11 +283,11 @@ document.addEventListener('DOMContentLoaded', function () {
                     <span class="stat-value"></span>
                 </div>
                 <div class="stat-item">
-                    <span class="stat-label">Peers connectés</span>
+                    <span class="stat-label">Leechers (connectés / total)</span>
                     <span class="stat-value"></span>
                 </div>
                 <div class="stat-item">
-                    <span class="stat-label">Seeds</span>
+                    <span class="stat-label">Seeders (connectés / total)</span>
                     <span class="stat-value"></span>
                 </div>
                 <div class="stat-item">
