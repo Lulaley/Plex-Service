@@ -140,6 +140,16 @@ def get_stats():
         return {}
 
 
+def get_torrent_files():
+    """Chemins de tous les fichiers des torrents. Lève une exception si l'API ne répond pas."""
+    paths = []
+    for torrent in _torrents():
+        resp = _http.get(f'{API_URL}/api/v2/torrents/files', params={'hash': torrent['hash']}, timeout=10)
+        resp.raise_for_status()
+        paths.extend(os.path.join(torrent['save_path'], f['name']) for f in resp.json())
+    return paths
+
+
 def is_alive():
     """Retourne True si l'API Web de qBittorrent répond."""
     try:
