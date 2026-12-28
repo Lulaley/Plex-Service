@@ -211,7 +211,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 card.append(element('p', 'encode-advice', 'dovi_tool absent : le Dolby Vision serait perdu'));
             }
             if (file.hdr.includes('HDR10+')) {
-                card.append(element('p', 'encode-advice', 'HDR10+ non traité par le script : vérifie-le sur la sortie'));
+                card.append(element('p', 'encode-advice', 'HDR10+ conservé avec hdr10plus_tool : vérifie-le sur la sortie'));
             }
             card.append(encodeControls([file], 'Encoder'));
         }

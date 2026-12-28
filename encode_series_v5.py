@@ -4,6 +4,7 @@ import argparse
 import re
 import json
 import sys
+import shutil
 from release_name import is_lossless, main_audio_tag, release_name, resolution_label
 
 
@@ -118,6 +119,30 @@ def check_dovi_tool():
         return False
 
 DOVI_TOOL_AVAILABLE = check_dovi_tool()
+
+def has_hdr10plus(input_path):
+    """Vrai si les premières images portent des métadonnées HDR10+ (SMPTE 2094-40)."""
+    command = ['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-read_intervals', '%+#5',
+               '-show_frames', '-show_entries', 'frame=side_data_list', '-of', 'json', input_path]
+    result = subprocess.run(command, capture_output=True, check=True, text=True)
+    return any('2094' in str(side.get('side_data_type', ''))
+               for frame in json.loads(result.stdout).get('frames', [])
+               for side in frame.get('side_data_list', []))
+
+def extract_hdr10plus(input_path, json_path):
+    """Extrait les métadonnées HDR10+ sans écrire la vidéo brute sur le disque."""
+    ffmpeg = subprocess.Popen(['ffmpeg', '-v', 'error', '-i', input_path, '-map', '0:v:0', '-c', 'copy',
+                               '-bsf:v', 'hevc_mp4toannexb', '-f', 'hevc', '-'], stdout=subprocess.PIPE)
+    tool = subprocess.run(['hdr10plus_tool', 'extract', '-o', json_path, '-'], stdin=ffmpeg.stdout)
+    ffmpeg.stdout.close()
+    if ffmpeg.wait() != 0 or tool.returncode != 0 or not os.path.isfile(json_path):
+        raise Exception("Extraction des métadonnées HDR10+ impossible")
+
+def inject_hdr10plus(video, json_path, target):
+    """Réinjecte les métadonnées HDR10+ dans le flux HEVC encodé."""
+    result = subprocess.run(['hdr10plus_tool', 'inject', '-i', video, '-j', json_path, '-o', target])
+    if result.returncode != 0 or not os.path.isfile(target):
+        raise Exception("Réinjection des métadonnées HDR10+ impossible")
 
 def get_video_bitrate(input_path):
     try:
@@ -389,13 +414,25 @@ def encode_file(item):
     temp_mp4 = output_path.replace('.mkv', '.temp.mp4')
     part_path = output_path[:-len('.mkv')] + PART_SUFFIX
     audio_file = temp_video.replace('.hevc', '.audio.mka')
+    hdr10p_file = temp_video.replace('.hevc', '.hdr10p.json')
+    temp_video_with_hdr10p = temp_video.replace('.hevc', '.hdr10p.hevc')
 
     # Nettoyage
-    for path in [part_path, temp_video, rpu_file, temp_video_with_dv, temp_mp4, audio_file]:
+    temporaires = [temp_video, rpu_file, temp_video_with_dv, temp_mp4, audio_file,
+                   hdr10p_file, temp_video_with_hdr10p]
+    for path in [part_path] + temporaires:
         if os.path.exists(path):
             os.remove(path)
 
     try:
+        # Avant l'encodage : mieux vaut échouer tout de suite que perdre le HDR10+ après des heures
+        is_hdr10p = item.get('is_hdr') and has_hdr10plus(input_path)
+        if is_hdr10p:
+            if not shutil.which('hdr10plus_tool'):
+                raise Exception("Source HDR10+ mais hdr10plus_tool n'est pas installé")
+            print("📦 Extraction des métadonnées HDR10+...")
+            extract_hdr10plus(input_path, hdr10p_file)
+
         # ÉTAPE 0 : Extraction RPU DV (si DV détecté et dovi_tool disponible)
         if is_dv and DOVI_TOOL_AVAILABLE:
             print("📦 Extraction des métadonnées Dolby Vision...")
@@ -446,6 +483,12 @@ def encode_file(item):
             else:
                 print(f"   ⚠️  Réinjection échouée : {result.stderr[:200]}")
 
+        if is_hdr10p:
+            print("💉 Réinjection des métadonnées HDR10+...")
+            inject_hdr10plus(final_video, hdr10p_file, temp_video_with_hdr10p)
+            os.remove(final_video)
+            final_video = temp_video_with_hdr10p
+
         # ÉTAPE 2 : Fusion avec mkvmerge (utilise directement le HEVC pour préserver DV)
         print("🔗 Fusion avec les pistes originales (mkvmerge)...")
 
@@ -470,12 +513,14 @@ def encode_file(item):
         # ÉTAPE 3 : Validation
         if os.path.getsize(part_path) < MIN_FILE_SIZE_FOR_SUCCESS_MB * 1024 * 1024:
              raise Exception(f"Fichier final trop petit (< {MIN_FILE_SIZE_FOR_SUCCESS_MB}MB).")
+        if is_hdr10p and not has_hdr10plus(part_path):
+            raise Exception("Le HDR10+ de la source est absent de la sortie")
         os.replace(part_path, output_path)
 
         print(f"✅ Succès : {os.path.basename(output_path)}")
 
         # Nettoyage des fichiers temporaires
-        for path in [temp_video, rpu_file, temp_video_with_dv, temp_mp4, audio_file]:
+        for path in temporaires:
             if os.path.exists(path):
                 os.remove(path)
 
@@ -484,7 +529,7 @@ def encode_file(item):
     except Exception as e:
         print(f"❌ ERREUR : {e}")
         # En cas d'erreur, on nettoie tout
-        for path in [part_path, temp_video, audio_file]:
+        for path in [part_path] + temporaires:
             if os.path.exists(path):
                 os.remove(path)
         return False

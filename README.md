@@ -85,6 +85,8 @@ apt-get install -y git curl \
 
 `dovi_tool` est facultatif : sans lui, un fichier Dolby Vision est réencodé en HDR10.
 
+`hdr10plus_tool` est requis pour encoder un fichier HDR10+ : sans lui, le travail est refusé, pour ne pas perdre les métadonnées.
+
 ### 2. Dossiers et code
 
 ```bash

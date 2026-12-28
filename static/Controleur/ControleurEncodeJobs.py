@@ -155,6 +155,8 @@ def run_job(job_id):
         metadata, is_hdr, is_dv = encoder.get_hdr_metadata(source)
         if resolution == '4K' and (is_hdr or is_dv):
             resolution = '4K_HDR'
+        if is_hdr and not shutil.which('hdr10plus_tool') and encoder.has_hdr10plus(source):
+            raise EncodeError("Source HDR10+ : installe hdr10plus_tool avant de l'encoder")
         target = min(bitrate, encoder.PLAFONDS_H265.get(resolution, 1200))
         command, temp_video = encoder.build_ffmpeg_command(
             source, output, target, metadata, is_dv and encoder.DOVI_TOOL_AVAILABLE)
