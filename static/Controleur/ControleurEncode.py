@@ -21,8 +21,9 @@ from static.Controleur.ControleurLog import write_log
 from release_name import main_audio_tag, release_name, resolution_label
 
 LOCK_PATH = os.path.join(tempfile.gettempdir(), 'plex-encode-scan.lock')
-# Sources déjà recompressées : à vérifier avant de les réencoder
-DOUBTFUL_SOURCE = r'hdlight|4klight|webrip'
+# Noms de sources déjà compressées
+# x264 et x265 désignent l'encodeur : une source d'origine s'appelle AVC, HEVC ou H.265
+COMPRESSED_NAME = r'hdlight|4klight|webrip|x26[45]'
 BATCH_SIZE = 20
 # Débit vidéo visé par résolution (kb/s), les plafonds de encode_series_v5.py
 TARGET_KBPS = {'2160p': 6500, '1080p': 2200, '720p': 1200}
@@ -255,6 +256,21 @@ def is_scanning():
     return False
 
 
+def _compressed(row, name):
+    """Déjà encodé ou compressé : ces fichiers ne sont pas proposés."""
+    if row['has_settings']:
+        return True
+    resolution = resolution_label(row['width'], row['height'])
+    target = TARGET_KBPS.get(resolution)
+    if target and row['video_kbps'] and row['video_kbps'] < target * MIN_SOURCE_RATIO:
+        return True
+    if re.search(COMPRESSED_NAME, name, re.IGNORECASE):
+        return True
+    # Les Blu-ray 1080p d'origine ne sont pas en HEVC : hors REMUX, c'est un réencodage
+    return bool(row['codec'] == 'hevc' and resolution != '2160p'
+                and re.search(r'blu-?ray', name, re.IGNORECASE) and not re.search(r'remux', name, re.IGNORECASE))
+
+
 def _status(row, shared):
     """Classe un fichier candidat. L'ordre compte : la protection d'abord."""
     if shared is None:
@@ -263,7 +279,7 @@ def _status(row, shared):
         return 'partage'
     folder, name = os.path.split(row['path'])
     output = output_name(name, row)
-    # Un x265 déjà bien nommé a une sortie de même nom : ce n'est pas une autre version
+    # Un x265 bien nommé a une sortie de même nom : ce n'est pas une autre version
     if output != name and os.path.exists(os.path.join(folder, output)):
         return 'sortie_presente'
     if row['has_settings'] is None or row['hdr'] is None:
@@ -271,18 +287,11 @@ def _status(row, shared):
     # Le script ne sait conserver que le profil 8 : les profils 5 et 7 seraient abîmés
     if 'DV' in row['hdr'] and 'DV P8' not in row['hdr']:
         return 'dv_bloque'
-    if row['has_settings']:
-        return 'deja_encode'
-    target = TARGET_KBPS.get(resolution_label(row['width'], row['height']))
-    if target and row['video_kbps'] and row['video_kbps'] < target * MIN_SOURCE_RATIO:
-        return 'gain_faible'
-    if re.search(DOUBTFUL_SOURCE, name, re.IGNORECASE):
-        return 'a_verifier'
     return 'pret'
 
 
 def get_report():
-    """Résultats du dernier scan : h264 et x265 de 720p à la 4K (le SD n'est pas réencodé)."""
+    """Résultats du dernier scan : h264 et x265 non compressés, de 720p à la 4K."""
     _ensure_tables()
     scanning = is_scanning()
     try:
@@ -308,6 +317,8 @@ def get_report():
     files = []
     for row in rows:
         folder, name = os.path.split(row['path'])
+        if _compressed(row, name):
+            continue
         mbps = row['size'] * 8 / row['duration'] / 1e6 if row['duration'] else None
         found = _episode(name)
         season = None

@@ -8,16 +8,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const LABELS = {
         pret: 'Prêt',
-        a_verifier: 'Source déjà compressée',
         partage: 'Partagé',
-        deja_encode: 'Déjà encodé',
-        gain_faible: 'Gain faible',
         sortie_presente: 'Sortie déjà présente',
         dv_bloque: 'Dolby Vision non géré',
         inconnu: 'Inconnu'
     };
 
-    const ENCODABLE = ['pret', 'a_verifier', 'gain_faible', 'deja_encode'];
+    const ENCODABLE = ['pret'];
     const jobsList = document.getElementById('jobs');
     const workerStatus = document.getElementById('worker-status');
     let jobsTimer = null;
@@ -207,9 +204,7 @@ document.addEventListener('DOMContentLoaded', function () {
             element('p', 'encode-detail', file.folder),
             element('p', 'encode-detail', `Sortie : ${file.output}`));
         if (ENCODABLE.includes(file.status)) {
-            const advice = file.status === 'gain_faible' ? 'Conseil : laisser tel quel'
-                : file.status !== 'pret' ? 'Conseil : encoder pour la place seulement, upload refusé'
-                : `Conseil : ${file.codec === 'x265' ? 'compresser' : 'encoder en x265'}`
+            const advice = `Conseil : ${file.codec === 'x265' ? 'compresser' : 'encoder en x265'}`
                     + (file.lossless ? ' et convertir l\'audio sans perte' : ', garder l\'audio');
             card.append(element('p', 'encode-advice', advice));
             if (file.hdr.includes('DV') && !report.dovi_tool) {

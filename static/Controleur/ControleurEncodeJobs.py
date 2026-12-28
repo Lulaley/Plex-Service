@@ -23,7 +23,7 @@ from static.Controleur.ControleurUpload import _root_of
 WORK_DIR = '.encode_work'
 TEST_SUFFIX = '.NOUVEAU.mkv'
 # Statuts de l'analyse depuis lesquels un encodage peut être demandé
-ENCODABLE = ('pret', 'a_verifier', 'gain_faible', 'deja_encode')
+ENCODABLE = ('pret',)
 ACTIVE = ('queued', 'running', 'done', 'placed')
 HEARTBEAT_TIMEOUT = 30
 

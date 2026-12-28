@@ -18,7 +18,7 @@
     <div class="encode-wrapper page">
         <div class="page-header">
             <h1>Encodage</h1>
-            <p class="subtitle">h264 et x265, de 720p à la 4K : passage en x265 ou compression</p>
+            <p class="subtitle">Fichiers non compressés, h264 ou x265, de 720p à la 4K</p>
         </div>
 
         <input type="hidden" id="csrf-token" name="csrf_token" value="{{ csrf_token() }}"/>
@@ -27,10 +27,7 @@
             <button id="scan-button" class="encode-button">Analyser la bibliothèque</button>
             <select id="status-filter" class="encode-filter" aria-label="Filtrer par statut">
                 <option value="pret">Prêts à encoder</option>
-                <option value="a_verifier">Source déjà compressée (upload refusé)</option>
                 <option value="partage">Partagés (bloqués)</option>
-                <option value="gain_faible">Gain faible (débit déjà bas)</option>
-                <option value="deja_encode">Déjà encodés (upload refusé)</option>
                 <option value="sortie_presente">Sortie déjà présente</option>
                 <option value="dv_bloque">Dolby Vision non géré</option>
                 <option value="inconnu">Statut inconnu</option>
