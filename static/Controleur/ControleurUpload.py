@@ -5,6 +5,7 @@ Réutilise BlazeUpload (blazeone_upload_v4.py). Les fichiers originaux ne sont j
 renommés : la release est composée de liens physiques portant les noms de release,
 dans un dossier ".releases" à côté du dossier média (même disque, aucune copie).
 """
+import html
 import json
 import os
 import re
@@ -244,14 +245,34 @@ def preview(path, options):
     job, plan = build_plan(path, options)
     job.load_tech_data([video for video, _ in plan['files']])
     job.fetch_tmdb()
+    bbcode = job.generate_bbcode()
     return {
         'release': plan['release'],
         'files': [{'source': os.path.basename(v), 'target': t} for v, t in plan['files']],
         'size': plan['size'],
         'title': job.tmdb['tv'].get('title') or job.tmdb['tv'].get('name'),
-        'bbcode': job.generate_bbcode(),
+        'bbcode': bbcode,
+        'html': bbcode_to_html(bbcode),
         'warnings': rule_warnings(job, plan['release']),
     }
+
+
+def bbcode_to_html(bbcode):
+    """
+    Même présentation en HTML. Tout le texte est échappé avant de recréer les seules
+    balises utilisées par generate_bbcode ; les adresses doivent être en http(s).
+    """
+    text = html.escape(bbcode.strip(), quote=True)
+    text = re.sub(r'\[img=(\d+)x(\d+)\](https?://[^\[\]\s]+)\[/img\]',
+                  r'<img src="\3" width="\1" height="\2" alt="">', text)
+    text = re.sub(r'\[img\](https?://[^\[\]\s]+)\[/img\]', r'<img src="\1" alt="">', text)
+    text = re.sub(r'\[url=(https?://[^\[\]\s]+)\](.*?)\[/url\]', r'<a href="\1">\2</a>', text, flags=re.DOTALL)
+    text = re.sub(r'\[(/?)(h1|h2|table|tr|th|td)\]', r'<\1\2>', text)
+    text = re.sub(r'\[(/?)b\]', r'<\1strong>', text)
+    text = re.sub(r'\[center\](.*?)\[/center\]', r'<div align="center">\1</div>', text, flags=re.DOTALL)
+    # Les titres et les tableaux passent déjà à la ligne tout seuls
+    text = re.sub(r'(</h1>|</h2>|</table>)\n+', r'\1', text)
+    return text.replace('\n', '<br>\n')
 
 
 def _write(path, text):
@@ -373,7 +394,8 @@ def list_releases():
                 with open(bbcode_path, encoding='utf-8') as f:
                     bbcode = f.read()
             releases.append({'name': name, 'status': state.get('status'), 'error': state.get('error'),
-                             'bbcode': bbcode, 'folder': folder, 'date': entry.stat().st_mtime})
+                             'bbcode': bbcode, 'html': bbcode_to_html(bbcode) if bbcode else None,
+                             'folder': folder, 'date': entry.stat().st_mtime})
     return sorted(releases, key=lambda r: r['date'], reverse=True)
 
 

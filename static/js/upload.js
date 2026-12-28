@@ -77,13 +77,19 @@ document.addEventListener('DOMContentLoaded', function () {
             .catch(error => { status.textContent = error.message; });
     }
 
-    function bbcodeBox(text) {
+    function presentationBoxes(data) {
+        const boxes = element('div', '');
+        boxes.append(presentationBox(data.html, 'HTML'), presentationBox(data.bbcode, 'BBCode'));
+        return boxes;
+    }
+
+    function presentationBox(text, format) {
         const box = element('div', 'bbcode');
         const area = element('textarea', '');
         area.value = text;
-        area.rows = 14;
-        area.setAttribute('aria-label', 'Présentation BBCode');
-        const copy = element('button', 'upload-button secondary', 'Copier la présentation');
+        area.rows = 10;
+        area.setAttribute('aria-label', `Présentation ${format}`);
+        const copy = element('button', 'upload-button secondary', `Copier le ${format}`);
         copy.addEventListener('click', () => {
             navigator.clipboard.writeText(area.value).then(() => { copy.textContent = 'Copié'; });
         });
@@ -101,7 +107,7 @@ document.addEventListener('DOMContentLoaded', function () {
             warnings,
             element('p', '', `Fiche TMDB : ${data.title} · ${(data.size / 1e9).toFixed(1)} Go`),
             element('p', 'upload-muted', `${data.files.length} fichier(s) dans la release`),
-            list, bbcodeBox(data.bbcode));
+            list, presentationBoxes(data));
     }
 
     previewButton.addEventListener('click', function () {
@@ -153,7 +159,8 @@ document.addEventListener('DOMContentLoaded', function () {
         actions.append(seed);
 
         const details = element('details', '');
-        details.append(element('summary', '', 'Présentation BBCode'), bbcodeBox(release.bbcode || ''));
+        details.append(element('summary', '', 'Présentation'),
+            presentationBoxes({ html: release.html || '', bbcode: release.bbcode || '' }));
         card.append(actions, element('p', 'upload-muted', `Données : ${release.folder}`), details);
         return card;
     }
