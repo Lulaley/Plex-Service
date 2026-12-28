@@ -1,0 +1,23 @@
+dn: dc=fr
+objectClass: top
+objectClass: dcObject
+objectClass: country
+c: fr
+dc: fr
+
+dn: dc=chimea-world,dc=fr
+objectClass: top
+objectClass: dcObject
+objectClass: country
+c: fr
+dc: chimea-world
+
+dn: dmdName=users,dc=chimea-world,dc=fr
+objectClass: top
+objectClass: dmd
+dmdName: users
+
+dn: dmdName=wishes,dc=chimea-world,dc=fr
+objectClass: top
+objectClass: dmd
+dmdName: wishes

@@ -1,7 +1,9 @@
 import ldap
+from ldap.filter import escape_filter_chars
 from .ControleurConf import ControleurConf
 from .ControleurLog import write_log
 from .ControleurCache import cache
+from .ControleurPassword import ARGON2_PREFIX, argon2_enabled, hash_password
 
 class ControleurLdap:
     def __init__(self):
@@ -34,7 +36,7 @@ class ControleurLdap:
         try:
             self.bind_as_root()
             search_base = self.config.get_config('LDAP', 'base_dn')
-            search_filter = f"(uid={username})"
+            search_filter = f"(uid={escape_filter_chars(username)})"
             write_log(f"Recherche de l'utilisateur {username} dans LDAP avec le filtre: {search_filter}")
             result = self.conn.search_s(search_base, ldap.SCOPE_SUBTREE, search_filter, ['uid'])
 
@@ -47,6 +49,7 @@ class ControleurLdap:
             try:
                 self.conn.bind_s(user_dn, password)
                 write_log(f"Authentification réussie de l'utilisateur: {username}")
+                self._upgrade_password(user_dn, password)
                 return True
             except ldap.INVALID_CREDENTIALS:
                 write_log(f"Mot de passe incorrect pour l'utilisateur: {username}", 'ERROR')
@@ -54,6 +57,32 @@ class ControleurLdap:
         except ldap.LDAPError as e:
             write_log(f"Erreur d'authentification pour l'utilisateur: {username} - {str(e)}", 'ERROR')
             return False
+
+    def _upgrade_password(self, user_dn, password):
+        """
+        Après une connexion réussie, remplace un ancien hash par Argon2id. La nouvelle valeur
+        est vérifiée par une connexion ; en cas d'échec l'ancienne est remise.
+        Ne fait jamais échouer la connexion de l'utilisateur.
+        """
+        if not argon2_enabled():
+            return
+        try:
+            self.bind_as_root()
+            attrs = self.conn.search_s(user_dn, ldap.SCOPE_BASE, '(objectClass=*)', ['userPassword'])[0][1]
+            old = attrs.get('userPassword', [b''])[0]
+            if not old or old.startswith(ARGON2_PREFIX.encode()):
+                return
+            new = hash_password(password).encode('utf-8')
+            self.conn.modify_s(user_dn, [(ldap.MOD_REPLACE, 'userPassword', new)])
+            try:
+                self.conn.bind_s(user_dn, password)
+                write_log(f"Mot de passe converti en Argon2id: {user_dn}")
+            except ldap.LDAPError:
+                self.bind_as_root()
+                self.conn.modify_s(user_dn, [(ldap.MOD_REPLACE, 'userPassword', old)])
+                write_log("Argon2 refusé par le serveur LDAP, ancien hash remis", 'ERROR')
+        except Exception as e:
+            write_log(f"Conversion du mot de passe impossible: {e}", 'ERROR')
 
     def search_user(self, username):
         # Essayer de récupérer depuis le cache (TTL 5 min)
@@ -93,6 +122,7 @@ class ControleurLdap:
 
     def add_entry(self, dn, attributes):
         try:
+            self.bind_as_root()
             result = self.conn.add_s(dn, attributes)
             if result:
                 write_log("Entrée " + dn + " ajoutée avec succès")

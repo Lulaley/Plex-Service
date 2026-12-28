@@ -5,12 +5,10 @@ Wants=network.target
 
 [Service]
 Type=forking
-ExecStartPre=/bin/mkdir -p /run/slapd
-ExecStartPre=/bin/chown ldap:ldap /run/slapd
-ExecStart=/opt/openldap-2.6.8/libexec/slapd -h "ldap:/// ldapi:///" -u ldap -g ldap -f /etc/ldap/ldap.conf
-ExecReload=/opt/openldap-2.6.8/libexec/slapd -h "ldap:/// ldapi:///" -u ldap -g ldap -f /etc/ldap/ldap.conf
-ExecStop=/opt/openldap-2.6.8/libexec/slapd -h "ldap:/// ldapi:///" -u ldap -g ldap -f /etc/ldap/ldap.conf -k
-PIDFile=/run/slapd/slapd.pid
+# Écoute locale seulement : le site tourne sur la même machine
+ExecStart=/opt/openldap/libexec/slapd -h "ldap://127.0.0.1:389/ ldapi:///" -u ldap -g ldap -f /opt/openldap/etc/openldap/slapd.conf
+PIDFile=/opt/openldap/var/run/slapd.pid
+Restart=on-failure
 
 [Install]
 WantedBy=multi-user.target

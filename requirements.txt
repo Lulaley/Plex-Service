@@ -10,3 +10,4 @@ redis==5.0.1
 Flask-Login==0.6.3
 tmdbsimple==2.9.8
 gunicorn==27.0.1
+argon2-cffi==25.1.0

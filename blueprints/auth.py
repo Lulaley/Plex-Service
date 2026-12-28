@@ -66,14 +66,8 @@ def login():
 
 @auth_bp.route('/register', methods=['GET', 'POST'])
 def register():
-    from passlib.hash import ldap_salted_sha1
+    from static.Controleur.ControleurPassword import hash_password
     import re
-    
-    def is_hashed(password):
-        hash_patterns = [
-            r'^\{SHA\}', r'^\{SSHA\}', r'^\{MD5\}', r'^\{CRYPT\}', r'^\{SMD5\}'
-        ]
-        return any(re.match(pattern, password) for pattern in hash_patterns)
     
     if request.method == 'POST':
         username = request.form['username']
@@ -103,10 +97,8 @@ def register():
             flash('Le nom d\'utilisateur ne peut contenir que des lettres, chiffres, espaces, tirets et underscores')
             return redirect(url_for('auth.login'))
         
-        if not is_hashed(password):
-            hashed_password = ldap_salted_sha1.hash(password)
-        else:
-            hashed_password = password
+        # Toujours haché ici : une saisie ressemblant à un hash reste un mot de passe
+        hashed_password = hash_password(password)
 
         ds = ControleurLdap()
         
