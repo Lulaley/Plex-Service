@@ -5,6 +5,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const previewButton = byId('preview-button');
     const createButton = byId('create-button');
     let selected = null;
+    let encoded = [];  // encodages du site, avec leur release d'origine
     let timer = null;
 
     function element(tag, className, text) {
@@ -42,11 +43,25 @@ document.addEventListener('DOMContentLoaded', function () {
         };
     }
 
+    // Fichier encodé par le site : reprend le nom de la release d'origine,
+    // qu'il ait été choisi par "Préparer" ou à la main
+    function fillOrigin() {
+        const entry = encoded.find(e => e.path === selected);
+        if (!entry || byId('origin').value) return;
+        byId('work-type').value = '1';
+        byId('origin').value = entry.origin;
+        // Team : le dernier "-xxx" d'un nom de release (reconnu à sa résolution)
+        const team = /\d{3,4}p.*-([^-.\s]+)$/i.exec(entry.origin);
+        if (team) byId('source').value = team[1];
+    }
+
     function select(path) {
         selected = path;
         byId('selected-path').textContent = path;
         byId('release').value = '';
         byId('origin').value = '';
+        byId('source').value = byId('source').defaultValue;  // pas la team du film précédent
+        fillOrigin();
         byId('preview').replaceChildren();
         previewButton.disabled = false;
         createButton.disabled = true;
@@ -191,6 +206,8 @@ document.addEventListener('DOMContentLoaded', function () {
     function loadEncoded() {
         request('/upload/encoded')
             .then(data => {
+                encoded = data.entries;
+                fillOrigin();  // un fichier a pu être choisi avant la réponse
                 const rows = data.entries.map(entry => {
                     const row = element('div', 'encoded-row');
                     const count = entry.total > 1 || entry.encoded > 1
@@ -200,8 +217,6 @@ document.addEventListener('DOMContentLoaded', function () {
                     const prepare = element('button', 'upload-button secondary', 'Préparer');
                     prepare.addEventListener('click', () => {
                         select(entry.path);
-                        byId('work-type').value = '1';
-                        byId('origin').value = entry.origin;
                         previewButton.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     });
                     row.append(text, prepare);
