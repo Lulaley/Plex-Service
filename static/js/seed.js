@@ -212,11 +212,12 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // "connectés / total annoncé par le tracker", comme dans qBittorrent
+    // Seeders : total annoncé par le tracker, ils ne se connectent pas à un autre seeder
     function seedersLabel(stats) {
-        return `${stats.seeds || 0} / ${stats.seeds_total || 0}`;
+        return `${stats.seeds_total || 0}`;
     }
 
+    // Leechers : "connectés / total", comme dans qBittorrent
     function leechersLabel(stats) {
         const connected = Math.max((stats.peers || 0) - (stats.seeds || 0), 0);
         return `${connected} / ${stats.leechs_total || 0}`;
@@ -287,7 +288,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     <span class="stat-value"></span>
                 </div>
                 <div class="stat-item">
-                    <span class="stat-label">Seeders (connectés / total)</span>
+                    <span class="stat-label">Seeders</span>
                     <span class="stat-value"></span>
                 </div>
                 <div class="stat-item">
