@@ -17,27 +17,31 @@ from static.Controleur import qbittorrent_client
 from static.Controleur.ControleurConf import ControleurConf
 from static.Controleur.ControleurDatabase import get_db
 from static.Controleur.ControleurLog import write_log
+from release_name import audio_tag, release_name, resolution_label
 
 LOCK_PATH = os.path.join(tempfile.gettempdir(), 'plex-encode-scan.lock')
-RELEASE_TEAM = 'BlazeOne'
-# Mention du codec dans un nom de release
-CODEC_TOKEN = r'(?<=[.\s_\-\[(])(H\.?264|x264|AVC)(?=$|[.\s_\-\])])'
 # Sources déjà recompressées : à vérifier avant de les réencoder
 DOUBTFUL_SOURCE = r'hdlight|4klight|webrip'
 BATCH_SIZE = 20
+EPISODE = r'^(.+?)[ ._-]+S(\d{1,2})[ ._-]?E(\d{1,4})'
 
 
-def output_name(filename):
-    """Nom de la release produite : codec x265 et team BlazeOne."""
-    stem = os.path.splitext(filename)[0]
-    stem, found = re.subn(CODEC_TOKEN, 'x265', stem, flags=re.IGNORECASE)
-    if not found:
-        return f'{stem}.x265-{RELEASE_TEAM}.mkv'
-    # Dans un nom de release, le dernier "-xxx" collé est la team d'origine
-    stem, replaced = re.subn(r'-[^-.\s]+$', f'-{RELEASE_TEAM}', stem)
-    if not replaced:
-        stem = f'{stem}-{RELEASE_TEAM}'
-    return stem + '.mkv'
+def output_name(name, row):
+    """Nom de la release produite, avec l'audio et la résolution réels du fichier."""
+    return release_name(name, row['audio'], resolution_label(row['width'], row['height']))
+
+
+def _episode(name):
+    """(titre, saison, épisode) d'après le nom du fichier, ou None."""
+    match = re.match(EPISODE, name, re.IGNORECASE)
+    if not match:
+        return None
+    title = re.sub(r'[._]+', ' ', match.group(1)).strip()
+    return title, int(match.group(2)), int(match.group(3))
+
+
+def _season_key(title, season):
+    return f'{title.lower()}|{season}'
 
 
 def _roots():
@@ -57,6 +61,9 @@ def _roots():
 
 def _ensure_tables():
     with get_db() as db:
+        columns = [c[1] for c in db.execute("PRAGMA table_info(media_scan)")]
+        if columns and 'audio' not in columns:
+            db.execute("DROP TABLE media_scan")
         db.execute("""
             CREATE TABLE IF NOT EXISTS media_scan (
                 path TEXT PRIMARY KEY,
@@ -66,7 +73,8 @@ def _ensure_tables():
                 width INTEGER,
                 height INTEGER,
                 duration REAL,
-                has_settings INTEGER
+                has_settings INTEGER,
+                audio TEXT
             )
         """)
         db.execute("""
@@ -89,15 +97,16 @@ def _set_state(done, total, finished=False, error=None):
 
 
 def _probe(path):
-    """Lit codec, résolution, durée et, pour le h264, la présence d'Encoding settings."""
-    info = {'codec': None, 'width': None, 'height': None, 'duration': None, 'has_settings': None}
+    """Lit codec, résolution, durée, premier flux audio et, pour le h264, la présence d'Encoding settings."""
+    info = {'codec': None, 'width': None, 'height': None, 'duration': None, 'has_settings': None, 'audio': None}
     try:
         result = subprocess.run(
-            ['ffprobe', '-v', 'error', '-select_streams', 'v:0',
-             '-show_entries', 'stream=codec_name,width,height:format=duration', '-of', 'json', path],
+            ['ffprobe', '-v', 'error', '-show_entries',
+             'stream=codec_type,codec_name,profile,width,height,channels:format=duration', '-of', 'json', path],
             capture_output=True, text=True, check=True, timeout=60)
         data = json.loads(result.stdout)
-        stream = data['streams'][0]
+        stream = next(s for s in data['streams'] if s.get('codec_type') == 'video')
+        info['audio'] = audio_tag(next((s for s in data['streams'] if s.get('codec_type') == 'audio'), None))
         info.update(codec=stream.get('codec_name'), width=stream.get('width'), height=stream.get('height'))
         info['duration'] = float(data.get('format', {}).get('duration') or 0) or None
     except Exception as e:
@@ -143,11 +152,11 @@ def _scan(lock_file):
             if known.get(path) != key:
                 info = _probe(path)
                 rows.append((path, *key, info['codec'], info['width'], info['height'],
-                             info['duration'], info['has_settings']))
+                             info['duration'], info['has_settings'], info['audio']))
             if index % BATCH_SIZE == 0 or index == len(paths):
                 if rows:
                     with get_db() as db:
-                        db.executemany("INSERT OR REPLACE INTO media_scan VALUES (?,?,?,?,?,?,?,?)", rows)
+                        db.executemany("INSERT OR REPLACE INTO media_scan VALUES (?,?,?,?,?,?,?,?,?)", rows)
                     rows = []
                 _set_state(index, len(paths))
 
@@ -199,7 +208,7 @@ def _status(row, shared):
     if os.path.realpath(row['path']) in shared:
         return 'partage'
     folder, name = os.path.split(row['path'])
-    if os.path.exists(os.path.join(folder, output_name(name))):
+    if os.path.exists(os.path.join(folder, output_name(name, row))):
         return 'sortie_presente'
     if row['has_settings'] is None:
         return 'inconnu'
@@ -225,15 +234,30 @@ def get_report():
         rows = db.execute(
             "SELECT * FROM media_scan WHERE codec = 'h264' AND (width >= 1200 OR height >= 700) "
             "ORDER BY size DESC").fetchall()
+        all_paths = [r['path'] for r in db.execute("SELECT path FROM media_scan")]
+
+    # Épisodes présents sur le disque par saison, tous codecs confondus
+    seasons = {}
+    for path in all_paths:
+        found = _episode(os.path.basename(path))
+        if found:
+            seasons.setdefault(_season_key(found[0], found[1]), set()).add(found[2])
 
     files = []
     for row in rows:
         folder, name = os.path.split(row['path'])
         mbps = row['size'] * 8 / row['duration'] / 1e6 if row['duration'] else None
+        found = _episode(name)
+        season = None
+        if found:
+            key = _season_key(found[0], found[1])
+            season = {'key': key, 'title': found[0], 'number': found[1], 'episode': found[2],
+                      'total': len(seasons[key])}
         files.append({
+            'season': season,
             'name': name,
             'folder': folder,
-            'output': output_name(name),
+            'output': output_name(name, row),
             'size': row['size'],
             'resolution': f"{row['width']}x{row['height']}",
             'bitrate': round(mbps, 1) if mbps else None,

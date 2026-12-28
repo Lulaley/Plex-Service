@@ -92,3 +92,12 @@
     background: var(--accent-soft);
     color: #ffc266;
 }
+
+.encode-season > summary {
+    cursor: pointer;
+}
+
+.encode-season > .encode-item {
+    margin-top: 10px;
+    box-shadow: none;
+}

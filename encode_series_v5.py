@@ -4,6 +4,7 @@ import argparse
 import re
 import json
 import sys
+from release_name import audio_tag, release_name, resolution_label
 
 
 # --- Paramètres de base pour x265 CPU ---
@@ -53,17 +54,20 @@ MIN_BITRATE_SAFETY = {
 PART_SUFFIX = '.part.mkv'
 MIN_FILE_SIZE_FOR_SUCCESS_MB = 10
 
-def output_name(filename):
-    """Nom de la release produite : codec x265 et team BlazeOne. Toujours différent du nom source."""
-    stem = os.path.splitext(filename)[0]
-    stem, found = re.subn(CODEC_TOKEN, 'x265', stem, flags=re.IGNORECASE)
-    if not found:
-        return f'{stem}.x265-BlazeOne.mkv'
-    # Dans un nom de release, le dernier "-xxx" collé est la team d'origine
-    stem, replaced = re.subn(r'-[^-.\s]+$', '-BlazeOne', stem)
-    if not replaced:
-        stem = f'{stem}-BlazeOne'
-    return stem + '.mkv'
+def output_name(filename, source=None):
+    """Nom de la release produite (règles de release_name.py). `source` : fichier à analyser."""
+    audio = resolution = None
+    if source:
+        try:
+            command = ['ffprobe', '-v', 'error', '-show_entries',
+                       'stream=codec_type,codec_name,profile,width,height,channels', '-of', 'json', source]
+            streams = json.loads(subprocess.run(command, capture_output=True, check=True, text=True).stdout)['streams']
+            audio = audio_tag(next((s for s in streams if s.get('codec_type') == 'audio'), None))
+            video = next(s for s in streams if s.get('codec_type') == 'video')
+            resolution = resolution_label(video.get('width'), video.get('height'))
+        except Exception:
+            pass  # le nom d'origine sert alors de référence
+    return release_name(filename, audio, resolution)
 
 def list_files(path):
     """Liste les fichiers à examiner : un fichier seul ou un dossier (récursif)."""
@@ -514,7 +518,7 @@ def prepare_files_for_encoding(path, mode, reduction_percentage):
             hdr_metadata, is_hdr, is_dv = get_hdr_metadata(input_path)
             display_tag = resolution_tag
             new_bitrate_kbps = min(initial_bitrate_kbps, PLAFONDS_H265.get(display_tag, 1200))
-            output_filename = output_name(filename)
+            output_filename = output_name(filename, input_path)
             output_path = os.path.join(os.path.dirname(input_path), output_filename)
             if os.path.exists(output_path) and os.path.getsize(output_path) > MIN_FILE_SIZE_FOR_SUCCESS_MB * 1024 * 1024:
                 continue
@@ -564,7 +568,7 @@ def prepare_files_for_encoding(path, mode, reduction_percentage):
 
         elif mode == 'h264_to_h265':
              new_bitrate_kbps = min(initial_bitrate_kbps, PLAFONDS_H265.get(display_tag, 1200))
-             output_filename = output_name(filename)
+             output_filename = output_name(filename, input_path)
 
         if new_bitrate_kbps <= 500: continue
         output_path = os.path.join(os.path.dirname(input_path), output_filename)
@@ -612,12 +616,12 @@ def find_cleanup_pairs(path):
             continue
         if lower.endswith('.avi'):
             mode = 'h263_to_h265'
-            candidates = [output_name(filename)]
+            candidates = [output_name(filename, source)]
         else:
             codec = get_video_codec(source)
             if codec == 'h264':
                 mode = 'h264_to_h265'
-                candidates = [output_name(filename)]
+                candidates = [output_name(filename, source)]
             elif codec == 'hevc':
                 mode = 'h265_compress'
                 prefix = filename[:-len('.mkv')] + '-REDUCED-'

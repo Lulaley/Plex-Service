@@ -40,7 +40,45 @@ document.addEventListener('DOMContentLoaded', function () {
         return card;
     }
 
+    // Une saison repliable à la place de chaque épisode
+    function seasonCard(episodes) {
+        const season = episodes[0].season;
+        const count = new Set(episodes.map(f => f.season.episode)).size;
+        const complete = count === season.total;
+        const size = episodes.reduce((sum, f) => sum + f.size, 0);
+        const statuses = new Set(episodes.map(f => f.status));
+
+        const card = element('details', 'encode-item encode-season card');
+        const header = element('summary', 'encode-item-header');
+        const titles = element('div', '');
+        titles.append(element('strong', 'encode-name', `${season.title} · Saison ${season.number}`),
+            element('p', 'encode-detail', `${count} épisode(s) sur ${season.total} · ${formatSize(size)}`));
+        const status = statuses.size === 1 ? episodes[0].status : 'mixte';
+        const label = statuses.size === 1 ? LABELS[status] : 'Statuts variés';
+        header.append(titles, element('span', 'encode-badge ' + status,
+            (complete ? 'Saison complète · ' : 'Saison partielle · ') + label));
+        const sorted = [...episodes].sort((a, b) => a.season.episode - b.season.episode);
+        card.append(header, ...sorted.map(fileCard));
+        card.dataset.key = season.key;
+        return card;
+    }
+
+    function buildCards(files) {
+        const groups = new Map();
+        files.forEach(file => {
+            const key = file.season ? file.season.key : `${file.folder}/${file.name}`;
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(file);
+        });
+        const total = group => group.reduce((sum, f) => sum + f.size, 0);
+        return [...groups.values()]
+            .sort((a, b) => total(b) - total(a))
+            .map(group => group.length > 1 ? seasonCard(group) : fileCard(group[0]));
+    }
+
     function render() {
+        // Garder ouvertes les saisons dépliées pendant le rafraîchissement
+        const opened = new Set([...list.querySelectorAll('details[open]')].map(d => d.dataset.key));
         if (report.scanning) {
             scanStatus.textContent = `Analyse en cours : ${report.done} / ${report.total}`;
         } else if (report.error) {
@@ -58,8 +96,10 @@ document.addEventListener('DOMContentLoaded', function () {
         const files = report.files.filter(f => !filter.value || f.status === filter.value);
         const total = files.reduce((sum, f) => sum + f.size, 0);
         summary.textContent = `${files.length} fichier(s), ${formatSize(total)}`;
+        const cards = buildCards(files);
+        cards.forEach(card => { if (opened.has(card.dataset.key)) card.open = true; });
         list.replaceChildren(...(files.length
-            ? files.map(fileCard)
+            ? cards
             : [element('p', 'empty-state', 'Aucun fichier pour ce filtre')]));
     }
 
