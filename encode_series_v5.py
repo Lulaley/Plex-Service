@@ -90,7 +90,8 @@ def output_name(filename, source=None, convert_audio=False):
         audio = main_audio_tag(streams)
         video = next((s for s in streams if s.get('codec_type') == 'video'), {})
         resolution = resolution_label(video.get('width'), video.get('height'))
-    return release_name(filename, audio, resolution, ten_bit=True)
+    return release_name(filename, audio, resolution, ten_bit=True,
+                        hdr10plus=bool(streams) and has_hdr10plus(source))
 
 def convert_lossless_audio(source, target):
     """

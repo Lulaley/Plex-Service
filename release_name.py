@@ -81,7 +81,7 @@ def _remove(text, pattern):
     return re.sub(rf'\.(?:{pattern})(?=\.|$)', '', text, flags=re.IGNORECASE)
 
 
-def release_name(name, audio=None, resolution=None, extension='.mkv', ten_bit=None):
+def release_name(name, audio=None, resolution=None, extension='.mkv', ten_bit=None, hdr10plus=False):
     """
     Nom de la release après réencodage.
 
@@ -90,6 +90,7 @@ def release_name(name, audio=None, resolution=None, extension='.mkv', ten_bit=No
     resolution : '1080p', '720p'... Sinon lue dans le nom.
     extension  : ajoutée au résultat ('' pour un dossier)
     ten_bit    : ajoute '10bits' ; None garde la mention du nom d'origine
+    hdr10plus  : le fichier porte du HDR10+, même si le nom d'origine ne le dit pas
     """
     stem = name
     for ext in MEDIA_EXTENSIONS:
@@ -143,6 +144,8 @@ def release_name(name, audio=None, resolution=None, extension='.mkv', ten_bit=No
             tail += label
     # HDR / DV toujours après la source et son marqueur
     tail = re.sub(r'\.HDR10(?:\+|Plus)(?=\.|$)', '.HDR10PLUS', tail, flags=re.IGNORECASE)
+    if hdr10plus:
+        tail = _remove(tail, 'HDR10PLUS|HDR10|HDR') + '.HDR10PLUS'
     hdr = re.findall(r'\.(DV|DoVi|HDR10PLUS|HDR10|HDR|HLG)(?=\.|$)', tail, re.IGNORECASE)
     if hdr:
         tail = _remove(tail, 'DV|DoVi|HDR10PLUS|HDR10|HDR|HLG|SDR')
