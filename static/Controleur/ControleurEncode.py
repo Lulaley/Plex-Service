@@ -170,10 +170,15 @@ def _stream_kbps(stream):
 def _video_kbps(video, streams, size, duration):
     """Débit de la vidéo seule : mesuré, sinon débit total moins les pistes audio."""
     measured = _stream_kbps(video)
-    if measured or not (size and duration):
+    if not (size and duration):
+        return measured
+    total = int(size * 8 / duration / 1000)
+    # Un réencodage ffmpeg peut recopier l'étiquette de débit de sa source : une vidéo
+    # annoncée plus lourde que le fichier entier est donc ignorée
+    if measured and measured <= total:
         return measured
     audio = sum(_stream_kbps(s) or DEFAULT_AUDIO_KBPS for s in streams if s.get('codec_type') == 'audio')
-    return max(int(size * 8 / duration / 1000) - audio, 0)
+    return max(total - audio, 0)
 
 
 def _list_videos():
