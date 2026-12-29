@@ -17,7 +17,7 @@ import time
 import encode_series_v5 as encoder
 
 POSITIONS = (0.2, 0.5, 0.75)  # début, milieu et fin, hors génériques
-CIBLES = {'1080p': 1500, '4K': 3300}  # kb/s, un peu au-dessus des planchers c411
+CIBLES = {'720p': 1200, '1080p': 1500, '4K': 3300}  # kb/s des réglages en 2 passes
 
 # nom, CRF ou None (2 passes au débit cible), remplacements dans les paramètres x265
 REGLAGES = [
@@ -91,7 +91,7 @@ def main():
 
     resolution, _ = encoder.get_video_resolution(args.source)
     if resolution not in CIBLES:
-        sys.exit(f"Essai prévu pour le 1080p et la 4K, pas pour : {resolution}")
+        sys.exit(f"Essai prévu pour le 720p, le 1080p et la 4K, pas pour : {resolution}")
     cible = CIBLES[resolution]
     hdr, _, _ = encoder.get_hdr_metadata(args.source)
     os.makedirs(args.dossier, exist_ok=True)
