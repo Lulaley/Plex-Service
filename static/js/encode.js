@@ -216,6 +216,10 @@ document.addEventListener('DOMContentLoaded', function () {
             const advice = `Conseil : ${file.codec === 'x265' ? 'compresser' : 'encoder en x265'}`
                     + (file.lossless ? ' et convertir l\'audio sans perte' : ', garder l\'audio');
             card.append(element('p', 'encode-advice', advice));
+            if (file.below_threshold) {
+                card.append(element('p', 'encode-advice',
+                    'Sous le seuil, proposé pour compléter la saison : gain faible, la sortie peut grossir'));
+            }
             if (file.hdr.includes('DV') && !report.dovi_tool) {
                 card.append(element('p', 'encode-advice', 'dovi_tool absent : le Dolby Vision serait perdu'));
             }

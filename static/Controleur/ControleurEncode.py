@@ -18,7 +18,7 @@ from static.Controleur import qbittorrent_client
 from static.Controleur.ControleurConf import ControleurConf
 from static.Controleur.ControleurDatabase import get_db
 from static.Controleur.ControleurLog import write_log
-from release_name import main_audio_tag, release_name, resolution_label
+from release_name import TEAM, main_audio_tag, release_name, resolution_label
 
 LOCK_PATH = os.path.join(tempfile.gettempdir(), 'plex-encode-scan.lock')
 # Noms de sources déjà compressées
@@ -259,14 +259,17 @@ def is_scanning():
     return False
 
 
+def _below_threshold(row):
+    """Débit trop bas pour que le réencodage vaille la perte de qualité."""
+    expected = EXPECTED_KBPS.get(resolution_label(row['width'], row['height']))
+    return bool(expected and row['video_kbps'] and row['video_kbps'] < expected * MIN_SOURCE_RATIO)
+
+
 def _compressed(row, name):
     """Déjà encodé ou compressé : ces fichiers ne sont pas proposés."""
     if row['has_settings']:
         return True
     resolution = resolution_label(row['width'], row['height'])
-    expected = EXPECTED_KBPS.get(resolution)
-    if expected and row['video_kbps'] and row['video_kbps'] < expected * MIN_SOURCE_RATIO:
-        return True
     if re.search(COMPRESSED_NAME, name, re.IGNORECASE):
         return True
     # Les Blu-ray 1080p d'origine ne sont pas en HEVC : hors REMUX, c'est un réencodage
@@ -293,6 +296,20 @@ def _status(row, shared):
     return 'pret'
 
 
+def _started_seasons(rows):
+    """
+    Saisons à proposer en entier : un épisode au moins dépasse le seuil, ou a déjà été
+    réencodé par l'équipe. c411 demande des saisons complètes.
+    """
+    seasons = set()
+    for row in rows:
+        name = os.path.basename(row['path'])
+        found = _episode(name)
+        if found and (f'-{TEAM}.' in name or not (_compressed(row, name) or _below_threshold(row))):
+            seasons.add(_season_key(found[0], found[1]))
+    return seasons
+
+
 def get_report():
     """Résultats du dernier scan : h264 et x265 non compressés, de 720p à la 4K."""
     _ensure_tables()
@@ -317,13 +334,17 @@ def get_report():
         if found:
             seasons.setdefault(_season_key(found[0], found[1]), set()).add(found[2])
 
+    started = _started_seasons(rows)
     files = []
     for row in rows:
         folder, name = os.path.split(row['path'])
         if _compressed(row, name):
             continue
-        mbps = row['size'] * 8 / row['duration'] / 1e6 if row['duration'] else None
         found = _episode(name)
+        low = _below_threshold(row)
+        if low and not (found and _season_key(found[0], found[1]) in started):
+            continue
+        mbps = row['size'] * 8 / row['duration'] / 1e6 if row['duration'] else None
         season = None
         if found:
             key = _season_key(found[0], found[1])
@@ -336,6 +357,7 @@ def get_report():
         files.append({
             'video_mbps': round(row['video_kbps'] / 1000, 1) if row['video_kbps'] else None,
             'gain': gain,
+            'below_threshold': low,
             'season': season,
             'name': name,
             'folder': folder,
