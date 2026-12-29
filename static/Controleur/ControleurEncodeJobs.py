@@ -117,13 +117,20 @@ def _describe(path):
     }
 
 
+def _set_phase(work, label):
+    """Étape affichée à la place de la progression ; None pour revenir à l'encodage."""
+    path = os.path.join(work, 'phase.txt')
+    if label:
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(label)
+    elif os.path.exists(path):
+        os.remove(path)
+
+
 def _quality(source, output, work):
     """Comparaison avec la source. Son échec n'invalide pas l'encodage."""
-    def progress(label):
-        with open(os.path.join(work, 'phase.txt'), 'w', encoding='utf-8') as f:
-            f.write(label)
     try:
-        return compare(source, output, work, progress)
+        return compare(source, output, work, lambda label: _set_phase(work, label))
     except Exception as e:
         write_log(f"Comparaison impossible pour {output}: {e}", "WARNING")
         return None
@@ -159,19 +166,22 @@ def run_job(job_id):
             raise EncodeError("Source HDR10+ : installe hdr10plus_tool avant de l'encoder")
         target = min(bitrate, encoder.PLAFONDS_H265.get(resolution, 1200))
         command, temp_video = encoder.build_ffmpeg_command(
-            source, output, target, metadata, is_dv and encoder.DOVI_TOOL_AVAILABLE)
+            source, output, target, metadata, is_dv and encoder.DOVI_TOOL_AVAILABLE,
+            uhd=resolution.startswith('4K'))
         command[1:1] = ['-progress', os.path.join(work, 'progress.txt'), '-nostats']
         _set(job_id, output=output)
 
         item = {'input': source, 'output': output, 'command': (command, temp_video), 'target_bitrate': target,
-                'is_hdr': is_hdr, 'is_dv': is_dv, 'convert_audio': convert}
+                'is_hdr': is_hdr, 'is_dv': is_dv, 'convert_audio': convert,
+                'progress': lambda label: _set_phase(work, label)}
         if not encoder.encode_file(item):
             raise EncodeError("L'encodage a échoué, voir encode.log dans le dossier de travail")
         valid, message = encoder.validate_encoded_file(source, output)
         if not valid:
             raise EncodeError(f"Sortie non conforme : {message}")
         info = {'source': _describe(source), 'output': _describe(output),
-                'quality': _quality(source, output, work)}
+                'quality': _quality(source, output, work),
+                'crf': item.get('crf'), 'sample_kbps': item.get('sample_kbps')}
         _set(job_id, status='done', info=json.dumps(info))
         write_log(f"Encodage terminé, en attente de validation : {output}")
     except Exception as e:

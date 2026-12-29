@@ -17,6 +17,13 @@ X265_RC_MODE = 'crf'  # Mode CRF recommandé
 X265_CRF = 22
 X265_PASSLOG = 'x265_2pass.log'
 
+# Test sur extraits avant l'encodage : si le débit attendu approche le plancher c411
+# (1200 kb/s en 1080p, 2800 en 4K), le CRF descend. Pas de plancher en 720p ni en SD
+SAMPLE_POSITIONS = (0.2, 0.5, 0.75)
+SAMPLE_SECONDS = 10
+SAMPLE_MIN_KBPS = {'1080p': 1400, '4K': 3200}
+X265_CRF_LOW = 20
+
 
 # Mention du codec dans un nom de fichier (le codec réel est lu avec ffprobe)
 CODEC_TOKEN = r'(?<=[.\s_\-\[(])(H\.?264|x264|AVC|XviD|DivX)(?=$|[.\s_\-\])])'
@@ -316,7 +323,7 @@ def validate_encoded_file(source_path, encoded_path):
     except Exception as e:
         return False, f"Erreur lors de la validation : {e}"
 
-def build_ffmpeg_command(input_file, output_file, bitrate_kbps, hdr_metadata=None, extract_dv_rpu=False, force_audio_fr=False):
+def build_ffmpeg_command(input_file, output_file, bitrate_kbps, hdr_metadata=None, extract_dv_rpu=False, force_audio_fr=False, uhd=False):
     maxrate_kbps = int(bitrate_kbps * 1.5)
     temp_video = output_file.replace('.mkv', '.temp.hevc')
 
@@ -331,6 +338,11 @@ def build_ffmpeg_command(input_file, output_file, bitrate_kbps, hdr_metadata=Non
         f"psy-rdoq=1.0:bframes=8:rc-lookahead=60:vbv-maxrate={maxrate_kbps}:vbv-bufsize={maxrate_kbps*2}:"
         f"limit-sao=1:repeat-headers=1" # Options sécurisées pour tous
     )
+
+    # 4K : preset medium sans retouche, 19 % plus léger que slow sans différence visible
+    # et trois fois plus rapide (essai_reglages.py, réglage F_medium_crf22)
+    if uhd:
+        x265_params = "log-level=error:vbv-maxrate=130000:vbv-bufsize=130000:repeat-headers=1"
 
     # Ajout du flag HDR10 si métadonnées HDR présentes
     if hdr_metadata and hdr_metadata.get('color_transfer') == 'smpte2084':
@@ -349,7 +361,7 @@ def build_ffmpeg_command(input_file, output_file, bitrate_kbps, hdr_metadata=Non
         'ffmpeg', '-y',
         '-i', input_file,
         '-c:v', 'libx265',
-        '-preset', 'medium' if force_audio_fr else 'slow',
+        '-preset', 'medium' if force_audio_fr or uhd else 'slow',
         '-crf', '19' if force_audio_fr else str(X265_CRF),
         '-x265-params', x265_params,
     ]
@@ -389,6 +401,56 @@ def build_ffmpeg_command(input_file, output_file, bitrate_kbps, hdr_metadata=Non
     ])
     return cmd, temp_video
 
+def sample_bitrate(command, sample_path, progress=None):
+    """Débit vidéo (kb/s) d'extraits encodés avec la commande prévue, None si la source est trop courte."""
+    command = list(command)
+    if '-progress' in command:  # la barre de progression ne suit que l'encodage complet
+        index = command.index('-progress')
+        del command[index:index + 2]
+    index = command.index('-i')
+    source = command[index + 1]
+    probe = ['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'json', source]
+    duration = float(json.loads(subprocess.run(probe, capture_output=True, check=True, text=True).stdout)
+                     ['format']['duration'])
+    if duration < 120:
+        return None
+
+    size = 0
+    for number, position in enumerate(SAMPLE_POSITIONS, 1):
+        if progress:
+            progress(f"test des extraits {number}/{len(SAMPLE_POSITIONS)}")
+        sample = command[:index] + ['-ss', str(int(duration * position)), '-t', str(SAMPLE_SECONDS)] + command[index:]
+        sample[-1] = sample_path
+        subprocess.run(sample, check=True)
+        size += os.path.getsize(sample_path)
+        os.remove(sample_path)
+    return int(size * 8 / (SAMPLE_SECONDS * len(SAMPLE_POSITIONS)) / 1000)
+
+def adjust_crf(item, command, sample_path):
+    """Baisse le CRF dans `command` si les extraits passent sous le seuil de la résolution."""
+    resolution, _ = get_video_resolution(item['input'])
+    minimum = SAMPLE_MIN_KBPS.get(resolution)
+    if not minimum or item.get('force_audio_fr'):
+        return
+    progress = item.get('progress')
+    try:
+        kbps = sample_bitrate(command, sample_path, progress)
+        if kbps is None:
+            return
+        index = command.index('-crf') + 1
+        if kbps < minimum:
+            print(f"   -> Extraits à {kbps} kb/s, sous {minimum} : CRF {X265_CRF_LOW}")
+            command[index] = str(X265_CRF_LOW)
+        else:
+            print(f"   -> Extraits à {kbps} kb/s : CRF {command[index]} conservé")
+        item['crf'] = int(command[index])
+        item['sample_kbps'] = kbps  # mesuré avec le CRF par défaut
+    except Exception as e:
+        print(f"   ⚠️  Test des extraits impossible, CRF par défaut : {e}")
+    finally:
+        if progress:
+            progress(None)
+
 def encode_file(item):
     input_path = item['input']
     output_path = item['output']
@@ -418,10 +480,11 @@ def encode_file(item):
     audio_file = temp_video.replace('.hevc', '.audio.mka')
     hdr10p_file = temp_video.replace('.hevc', '.hdr10p.json')
     temp_video_with_hdr10p = temp_video.replace('.hevc', '.hdr10p.hevc')
+    sample_video = temp_video.replace('.hevc', '.sample.hevc')
 
     # Nettoyage
     temporaires = [temp_video, rpu_file, temp_video_with_dv, temp_mp4, audio_file,
-                   hdr10p_file, temp_video_with_hdr10p]
+                   hdr10p_file, temp_video_with_hdr10p, sample_video]
     for path in [part_path] + temporaires:
         if os.path.exists(path):
             os.remove(path)
@@ -434,6 +497,8 @@ def encode_file(item):
                 raise Exception("Source HDR10+ mais hdr10plus_tool n'est pas installé")
             print("📦 Extraction des métadonnées HDR10+...")
             extract_hdr10plus(input_path, hdr10p_file)
+
+        adjust_crf(item, ffmpeg_command, sample_video)
 
         # ÉTAPE 0 : Extraction RPU DV (si DV détecté et dovi_tool disponible)
         if is_dv and DOVI_TOOL_AVAILABLE:
@@ -660,7 +725,8 @@ def prepare_files_for_encoding(path, mode, reduction_percentage, convert_audio=F
 
         item = {
             'input': input_path, 'output': output_path,
-            'command': build_ffmpeg_command(input_path, output_path, new_bitrate_kbps, hdr_metadata, is_dv and DOVI_TOOL_AVAILABLE),
+            'command': build_ffmpeg_command(input_path, output_path, new_bitrate_kbps, hdr_metadata,
+                                            is_dv and DOVI_TOOL_AVAILABLE, uhd=resolution_tag == '4K'),
             'mode': mode, 'resolution_tag': display_tag, 'resolution_text': resolution_text,
             'target_bitrate': new_bitrate_kbps, 'is_hdr': is_hdr, 'is_dv': is_dv,
             'convert_audio': convert_audio

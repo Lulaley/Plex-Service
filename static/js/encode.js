@@ -150,6 +150,10 @@ document.addEventListener('DOMContentLoaded', function () {
         if (waiting && job.info) {
             card.append(element('p', 'encode-detail', `Original : ${describe(job.info.source)}`),
                 element('p', 'encode-detail', `Encodé : ${describe(job.info.output)}`));
+            if (job.info.crf) {
+                card.append(element('p', 'encode-detail', `Réglage choisi : CRF ${job.info.crf} `
+                    + `(extraits au CRF par défaut : ${(job.info.sample_kbps / 1000).toFixed(1)} Mbit/s)`));
+            }
             if (job.info.output.size >= job.info.source.size) {
                 card.append(element('p', 'encode-advice', '⚠️ La sortie n\'est pas plus petite : rejette-la'));
             }

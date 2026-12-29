@@ -26,7 +26,7 @@ LOCK_PATH = os.path.join(tempfile.gettempdir(), 'plex-encode-scan.lock')
 COMPRESSED_NAME = r'hdlight|4klight|webrip|x26[45]'
 BATCH_SIZE = 20
 # Débit moyen attendu en sortie, pour estimer le gain (CRF 22)
-EXPECTED_KBPS = {'2160p': 6000, '1080p': 2000, '720p': 1100}
+EXPECTED_KBPS = {'2160p': 4500, '1080p': 2000, '720p': 1100}
 # Sous ce multiple du débit attendu, le réencodage ne vaut pas la perte de qualité
 MIN_SOURCE_RATIO = 1.4
 DEFAULT_AUDIO_KBPS = 448  # piste dont le débit n'est pas renseigné
