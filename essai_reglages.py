@@ -25,7 +25,11 @@ REGLAGES = [
     ('B_crf22', 22, {}),
     ('C_2passes', None, {}),
     ('D_2passes_psy_doux', None, {'psy-rd': '0.75', 'psy-rdoq': '4.00', 'aq-mode': '1'}),
+    # Recette lue dans les releases Amen : preset medium de x265 sans retouche, CRF 18
+    ('E_medium_crf18', 18, {'preset': 'medium', 'vbv-maxrate': '130000', 'vbv-bufsize': '130000'}),
 ]
+# Retouches du script d'encodage, retirées quand un réglage prend un preset tel quel
+RETOUCHES = ('aq-mode', 'strong-intra-smoothing', 'psy-rd', 'psy-rdoq', 'bframes', 'rc-lookahead', 'limit-sao')
 
 
 def duree(path):
@@ -53,6 +57,12 @@ def commandes(reference, sortie, cible, hdr, crf, remplacements):
     commande[-1] = sortie
     commande[1:1] = ['-v', 'error']
     index_params = commande.index('-x265-params') + 1
+    remplacements = dict(remplacements)
+    preset = remplacements.pop('preset', None)
+    if preset:
+        commande[commande.index('-preset') + 1] = preset
+        commande[index_params] = ':'.join(p for p in commande[index_params].split(':')
+                                          if p.split('=')[0] not in RETOUCHES)
     for nom, valeur in remplacements.items():
         commande[index_params] = re.sub(rf'{nom}=[^:]+', f'{nom}={valeur}', commande[index_params])
     index_crf = commande.index('-crf')
@@ -87,6 +97,7 @@ def main():
     parser.add_argument('source')
     parser.add_argument('dossier')
     parser.add_argument('--secondes', type=int, default=60, help="durée de chaque extrait")
+    parser.add_argument('--seulement', nargs='+', help="ne lancer que ces réglages")
     args = parser.parse_args()
 
     resolution, _ = encoder.get_video_resolution(args.source)
@@ -100,6 +111,8 @@ def main():
     print(f"Source {resolution}, cible des réglages en 2 passes : {cible} kb/s\n", flush=True)
     print(f"{'réglage':22} {'vidéo kb/s':>10} {'SSIM':>8} {'minutes':>8}", flush=True)
     for nom, crf, remplacements in REGLAGES:
+        if args.seulement and nom not in args.seulement:
+            continue
         octets = secondes = 0
         notes = []
         depart = time.time()
