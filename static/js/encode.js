@@ -94,10 +94,15 @@ document.addEventListener('DOMContentLoaded', function () {
                 ? `${track.source} → ${track.encoded}, converti` + (track.sdr === null ? '' : `, SDR ${track.sdr} dB`)
                 : `${track.source}, ${track.identical ? 'copie identique ✔' : '⚠️ différente de la source'}`))));
         const views = element('div', 'encode-samples');
-        [['img', 'source.png', 'Original'], ['img', 'encoded.png', 'Encodé'],
-            ['audio', 'source.flac', 'Son original'], ['audio', 'encoded.flac', 'Son converti']]
-            .filter(([, name]) => samples.includes(name))
-            .forEach(([tag, name, caption]) => views.append(sample(tag, job, name, caption)));
+        // Une colonne par fichier : l'image, puis le son juste en dessous
+        [[['img', 'source.png', 'Original'], ['audio', 'source.flac', 'Son original']],
+            [['img', 'encoded.png', 'Encodé'], ['audio', 'encoded.flac', 'Son converti']]].forEach(side => {
+            const found = side.filter(([, name]) => samples.includes(name));
+            if (!found.length) return;
+            const column = element('div', 'encode-side');
+            column.append(...found.map(([tag, name, caption]) => sample(tag, job, name, caption)));
+            views.append(column);
+        });
         if (views.children.length) {
             const details = element('details', '');
             details.append(element('summary', 'encode-detail', 'Voir et écouter les extraits'), views);

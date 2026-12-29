@@ -14,6 +14,9 @@ import subprocess
 EXTRACTS = 70
 EXTRACT_SECONDS = 10
 AUDIO_EXTRACTS = 5
+# L'encodeur (E)AC3 de ffmpeg retarde le son de 256 échantillons (5 ms) : sans recalage,
+# la comparaison échantillon par échantillon donne un SDR négatif sur un son intact
+AC3_DELAY = 256
 # Fichiers d'aperçu écrits dans le dossier de travail
 SAMPLES = ('source.png', 'encoded.png', 'source.flac', 'encoded.flac')
 
@@ -65,11 +68,12 @@ def _copied_identical(source, encoded, index):
     return bool(hashes[0]) and hashes[0] == hashes[1]
 
 
-def _audio_sdr(source, encoded, index, duration, channels):
+def _audio_sdr(source, encoded, index, duration, channels, delay=0):
     """Rapport signal / distorsion moyen (dB) d'une piste convertie, ou None."""
     layout = 'stereo' if channels <= 2 else '5.1'
     graph = (f'[0:a:{index}]aresample=48000,aformat=sample_fmts=fltp:channel_layouts={layout}[a];'
-             f'[1:a:{index}]aresample=48000,aformat=sample_fmts=fltp:channel_layouts={layout}[b];[a][b]asdr')
+             f'[1:a:{index}]aresample=48000,aformat=sample_fmts=fltp:channel_layouts={layout},'
+             f'atrim=start_sample={delay},asetpts=PTS-STARTPTS[b];[a][b]asdr')
     values = []
     for start in _starts(duration, AUDIO_EXTRACTS, EXTRACT_SECONDS):
         result = _ffmpeg('-ss', str(start), '-t', str(EXTRACT_SECONDS), '-i', source,
@@ -91,7 +95,8 @@ def audio_tracks(source, encoded, source_streams, encoded_streams, duration, wor
                  'encoded': f"{new['codec_name']} {new.get('channels')}ch",
                  'converted': converted, 'identical': None, 'sdr': None}
         if converted:
-            track['sdr'] = _audio_sdr(source, encoded, index, duration, new.get('channels') or 2)
+            delay = AC3_DELAY if new['codec_name'] in ('ac3', 'eac3') else 0
+            track['sdr'] = _audio_sdr(source, encoded, index, duration, new.get('channels') or 2, delay)
             if not sample_written:  # un extrait à écouter pour la première piste convertie
                 for path, name in ((source, 'source.flac'), (encoded, 'encoded.flac')):
                     _ffmpeg('-y', '-ss', str(int(duration / 3)), '-t', '20', '-i', path,
