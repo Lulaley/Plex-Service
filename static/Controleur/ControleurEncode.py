@@ -25,11 +25,9 @@ LOCK_PATH = os.path.join(tempfile.gettempdir(), 'plex-encode-scan.lock')
 # x264 et x265 désignent l'encodeur : une source d'origine s'appelle AVC, HEVC ou H.265
 COMPRESSED_NAME = r'hdlight|4klight|webrip|x26[45]'
 BATCH_SIZE = 20
-# Débit vidéo visé par résolution (kb/s), les plafonds de encode_series_v5.py
-TARGET_KBPS = {'2160p': 6500, '1080p': 2200, '720p': 1200}
 # Débit moyen attendu en sortie, pour estimer le gain (CRF 22)
 EXPECTED_KBPS = {'2160p': 6000, '1080p': 2000, '720p': 1100}
-# Sous ce multiple du débit visé, le réencodage ne vaut pas la perte de qualité
+# Sous ce multiple du débit attendu, le réencodage ne vaut pas la perte de qualité
 MIN_SOURCE_RATIO = 1.4
 DEFAULT_AUDIO_KBPS = 448  # piste dont le débit n'est pas renseigné
 # Codecs proposés : passage en x265 ou compression d'un x265
@@ -261,8 +259,8 @@ def _compressed(row, name):
     if row['has_settings']:
         return True
     resolution = resolution_label(row['width'], row['height'])
-    target = TARGET_KBPS.get(resolution)
-    if target and row['video_kbps'] and row['video_kbps'] < target * MIN_SOURCE_RATIO:
+    expected = EXPECTED_KBPS.get(resolution)
+    if expected and row['video_kbps'] and row['video_kbps'] < expected * MIN_SOURCE_RATIO:
         return True
     if re.search(COMPRESSED_NAME, name, re.IGNORECASE):
         return True
