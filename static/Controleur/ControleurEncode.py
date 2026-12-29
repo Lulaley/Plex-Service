@@ -27,8 +27,8 @@ COMPRESSED_NAME = r'hdlight|4klight|webrip|x26[45]'
 BATCH_SIZE = 20
 # Débit vidéo visé par résolution (kb/s), les plafonds de encode_series_v5.py
 TARGET_KBPS = {'2160p': 6500, '1080p': 2200, '720p': 1200}
-# Débit moyen attendu en sortie, pour estimer le gain : CRF 20 monte entre la cible et le plafond
-EXPECTED_KBPS = {'2160p': 8000, '1080p': 2700, '720p': 1500}
+# Débit moyen attendu en sortie, pour estimer le gain (CRF 22)
+EXPECTED_KBPS = {'2160p': 6000, '1080p': 2000, '720p': 1100}
 # Sous ce multiple du débit visé, le réencodage ne vaut pas la perte de qualité
 MIN_SOURCE_RATIO = 1.4
 DEFAULT_AUDIO_KBPS = 448  # piste dont le débit n'est pas renseigné

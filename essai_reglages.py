@@ -21,7 +21,7 @@ CIBLES = {'720p': 1200, '1080p': 1500, '4K': 3300}  # kb/s des réglages en 2 pa
 
 # nom, CRF ou None (2 passes au débit cible), remplacements dans les paramètres x265
 REGLAGES = [
-    ('A_actuel_crf20', 20, {}),
+    ('A_crf20', 20, {}),
     ('B_crf22', 22, {}),
     ('C_2passes', None, {}),
     ('D_2passes_psy_doux', None, {'psy-rd': '0.75', 'psy-rdoq': '4.00', 'aq-mode': '1'}),
