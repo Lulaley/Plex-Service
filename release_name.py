@@ -149,7 +149,8 @@ def release_name(name, audio=None, resolution=None, extension='.mkv', ten_bit=No
     hdr = re.findall(r'\.(DV|DoVi|HDR10PLUS|HDR10|HDR|HLG)(?=\.|$)', tail, re.IGNORECASE)
     if hdr:
         tail = _remove(tail, 'DV|DoVi|HDR10PLUS|HDR10|HDR|HLG|SDR')
-        ordered = sorted(('DV' if h.upper() == 'DOVI' else h.upper() for h in hdr), key=lambda h: h != 'DV')
+        spelling = {'DOVI': 'DV', 'HDR10PLUS': 'HDR10Plus'}  # casse des exemples c411
+        ordered = sorted((spelling.get(h.upper(), h.upper()) for h in hdr), key=lambda h: h != 'DV')
         position = tail.lower().find(label.lower()) if label else -1
         cut = position + len(label) if position >= 0 else len(tail)
         tail = tail[:cut] + ''.join(f'.{h}' for h in ordered) + tail[cut:]
