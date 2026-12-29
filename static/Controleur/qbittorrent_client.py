@@ -114,13 +114,42 @@ def remove_seed(seed_id):
         return {'success': False, 'error': str(e)}
 
 
+# c411-seedbox ne met que les pairs connectés dans la liste : les totaux du tracker se
+# demandent torrent par torrent, donc on les garde en mémoire et on en rafraîchit peu à la fois
+TRACKER_TTL = 300
+TRACKER_RETRY = 30  # torrent pas encore annoncé
+TRACKER_REFRESH_MAX = 10
+_tracker_cache = {}  # hash -> (expiration, seeds, leechers)
+
+
+def _tracker_totals(torrents):
+    """Totaux annoncés par le tracker, par hash."""
+    now = time.time()
+    stale = [t['hash'] for t in torrents if _tracker_cache.get(t['hash'], (0,))[0] <= now]
+    for torrent_hash in stale[:TRACKER_REFRESH_MAX]:
+        try:
+            resp = _http.get(f'{API_URL}/api/v2/torrents/trackers', params={'hash': torrent_hash}, timeout=5)
+            resp.raise_for_status()
+            # Les lignes "** [DHT] **" ne sont pas des trackers
+            trackers = [t for t in resp.json() if not t.get('url', '').startswith('**')]
+            seeds = max((t.get('num_seeds', -1) for t in trackers), default=-1)
+            leechs = max((t.get('num_leeches', -1) for t in trackers), default=-1)
+        except Exception as e:
+            logging.warning(f"[qBittorrent] Erreur trackers: {e}")
+            break
+        ttl = TRACKER_TTL if seeds >= 0 else TRACKER_RETRY
+        _tracker_cache[torrent_hash] = (now + ttl, max(seeds, 0), max(leechs, 0))
+    return {h: entry[1:] for h, entry in list(_tracker_cache.items())}
+
+
 def get_stats():
     try:
         stats = {}
-        for torrent in _torrents():
+        seeds = [t for t in _torrents() if _tag_value(t, SEED_TAG)]
+        # qBittorrent local n'a pas de clé et donne déjà les totaux dans la liste
+        totals = _tracker_totals(seeds) if API_KEY else {}
+        for torrent in seeds:
             seed_id = _tag_value(torrent, SEED_TAG)
-            if not seed_id:
-                continue
 
             raw_offset = _tag_value(torrent, OFFSET_TAG)
             try:
@@ -131,6 +160,10 @@ def get_stats():
             state = torrent.get('state', 'unknown')
             uploaded = int(torrent.get('uploaded') or 0) + offset
             peers = int(torrent.get('num_leechs') or 0) + int(torrent.get('num_seeds') or 0)
+            seeds_total, leechs_total = totals.get(torrent.get('hash'), (
+                max(int(torrent.get('num_complete') or 0), 0),
+                max(int(torrent.get('num_incomplete') or 0), 0),
+            ))
 
             stats[seed_id] = {
                 'name': torrent.get('name', ''),
@@ -139,8 +172,8 @@ def get_stats():
                 'peers': peers,
                 'seeds': int(torrent.get('num_seeds') or 0),
                 # Totaux annoncés par le tracker, pairs non connectés compris (-1 si inconnus)
-                'seeds_total': max(int(torrent.get('num_complete') or 0), 0),
-                'leechs_total': max(int(torrent.get('num_incomplete') or 0), 0),
+                'seeds_total': seeds_total,
+                'leechs_total': leechs_total,
                 'progress': float(torrent.get('progress') or 0) * 100,
                 # La BDD du site filtre sur le statut 'seeding'
                 'state': 'seeding' if state in SEEDING_STATES else state,
