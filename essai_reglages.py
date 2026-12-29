@@ -27,6 +27,8 @@ REGLAGES = [
     ('D_2passes_psy_doux', None, {'psy-rd': '0.75', 'psy-rdoq': '4.00', 'aq-mode': '1'}),
     # Recette lue dans les releases Amen : preset medium de x265 sans retouche, CRF 18
     ('E_medium_crf18', 18, {'preset': 'medium', 'vbv-maxrate': '130000', 'vbv-bufsize': '130000'}),
+    # La même en 1080p, où Amen prend CRF 22
+    ('F_medium_crf22', 22, {'preset': 'medium', 'vbv-maxrate': '130000', 'vbv-bufsize': '130000'}),
 ]
 # Retouches du script d'encodage, retirées quand un réglage prend un preset tel quel
 RETOUCHES = ('aq-mode', 'strong-intra-smoothing', 'psy-rd', 'psy-rdoq', 'bframes', 'rc-lookahead', 'limit-sao')
