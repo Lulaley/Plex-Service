@@ -158,6 +158,17 @@ curl -s http://127.0.0.1:8091/api/v2/app/version; echo
 La dernière commande doit afficher un numéro de version. Avec un VPN, régler dans qBittorrent
 l'interface réseau du VPN avant d'ajouter des torrents.
 
+**Avec c411-seedbox à la place** (torrents c411 uniquement) : activer son API qBittorrent,
+créer une clé, puis ajouter à `config.ini` :
+
+```ini
+[QBT]
+url = http://127.0.0.1:7414
+api_key = <clé de la seedbox>
+```
+
+Sans cette section, le site parle à qBittorrent sur `127.0.0.1:8091`.
+
 ### 6. Configuration du site
 
 Le fichier `static/Conf/config.ini` du dépôt est un **exemple**. Le remplir avec les vraies

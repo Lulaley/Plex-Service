@@ -15,7 +15,10 @@ class ControleurConf:
             cls._config.read(config_path)
         return cls._instance
 
-    def get_config(self, section, key):
+    def get_config(self, section, key, fallback=None):
+        # fallback : réglage facultatif, sa valeur par défaut sert aussi s'il est vide
+        if fallback is not None:
+            return self._config.get(section, key, fallback=fallback) or fallback
         try:
             value = self._config.get(section, key)
             return value

@@ -3,8 +3,14 @@ import time
 import requests
 import logging
 
+from static.Controleur.ControleurConf import ControleurConf
 
-API_URL = 'http://127.0.0.1:8091'
+
+# [QBT] de config.ini, facultatif : qBittorrent local par défaut, ou c411-seedbox
+# qui imite son API et exige une clé
+_conf = ControleurConf()
+API_URL = _conf.get_config('QBT', 'url', fallback='http://127.0.0.1:8091')
+API_KEY = _conf.get_config('QBT', 'api_key', fallback='')
 
 # Le lien entre un id du site et un torrent qBittorrent passe par des tags
 SEED_TAG = 'plex-seed-'
@@ -16,6 +22,8 @@ COMPLETE_STATES = {'uploading', 'stalledUP', 'forcedUP', 'queuedUP', 'pausedUP',
 SEEDING_STATES = {'uploading', 'stalledUP', 'forcedUP'}
 
 _http = requests.Session()
+if API_KEY:
+    _http.headers['Authorization'] = f'Bearer {API_KEY}'
 
 
 def _torrents(tag=None):
