@@ -52,7 +52,8 @@ def encode_add():
     data = request.get_json(silent=True) or {}
     paths = [p for p in data.get('paths') or [] if isinstance(p, str)]
     try:
-        added = add_jobs(paths, bool(data.get('convert_audio')))
+        crf = data.get('crf')
+        added = add_jobs(paths, bool(data.get('convert_audio')), crf if isinstance(crf, int) else None)
     except EncodeError as e:
         return jsonify({'success': False, 'message': str(e)}), 400
     write_log(f"{added} encodage(s) demandé(s) par {session.get('username')}")

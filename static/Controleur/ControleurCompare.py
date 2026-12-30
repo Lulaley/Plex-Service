@@ -31,6 +31,20 @@ def _probe(path):
     return json.loads(subprocess.run(command, capture_output=True, text=True, check=True).stdout)
 
 
+def _image_filter(path):
+    """Force BT.709 sur une vidéo HD sans étiquette de couleur.
+
+    Sinon ffmpeg la convertit en image avec BT.601, et les couleurs diffèrent de l'encodé.
+    """
+    command = ['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+               '-show_entries', 'stream=color_space,height', '-of', 'json', path]
+    streams = json.loads(subprocess.run(command, capture_output=True, text=True).stdout or '{}').get('streams')
+    stream = streams[0] if streams else {}
+    if stream.get('color_space', 'unknown') == 'unknown' and stream.get('height', 0) >= 720:
+        return ['-vf', 'scale=in_color_matrix=bt709,format=rgb48be']
+    return []
+
+
 def _starts(duration, count, length):
     """Débuts d'extraits répartis sur toute la durée."""
     count = max(1, min(count, int(duration // length)))
@@ -116,7 +130,7 @@ def compare(source, encoded, work_dir, progress=None):
     if video:
         for path, name in ((source, 'source.png'), (encoded, 'encoded.png')):
             _ffmpeg('-y', '-ss', str(video['min_at'] + EXTRACT_SECONDS // 2), '-i', path,
-                    '-frames:v', '1', os.path.join(work_dir, name))
+                    *_image_filter(path), '-frames:v', '1', os.path.join(work_dir, name))
     if progress:
         progress('comparaison audio')
     audio = audio_tracks(source, encoded, before['streams'], after['streams'], duration, work_dir)

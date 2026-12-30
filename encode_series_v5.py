@@ -428,7 +428,15 @@ def sample_bitrate(command, sample_path, progress=None):
     return int(size * 8 / (SAMPLE_SECONDS * len(SAMPLE_POSITIONS)) / 1000)
 
 def adjust_crf(item, command, sample_path):
-    """Baisse le CRF dans `command` si les extraits passent sous le seuil de la résolution."""
+    """Baisse le CRF dans `command` si les extraits passent sous le seuil de la résolution.
+
+    Un CRF choisi à la main est appliqué tel quel, sans test des extraits.
+    """
+    if item.get('crf_choisi'):
+        command[command.index('-crf') + 1] = str(item['crf_choisi'])
+        item['crf'] = item['crf_choisi']
+        print(f"   -> CRF {item['crf']} choisi à la main")
+        return
     resolution, _ = get_video_resolution(item['input'])
     minimum = SAMPLE_MIN_KBPS.get(resolution)
     if not minimum or item.get('force_audio_fr'):

@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import time
 
@@ -24,6 +25,7 @@ WORK_DIR = '.encode_work'
 TEST_SUFFIX = '.NOUVEAU.mkv'
 # Statuts de l'analyse depuis lesquels un encodage peut être demandé
 ENCODABLE = ('pret',)
+CRF_CHOICES = (20, 22, 24, 26)  # réglages proposés ; sans choix, le CRF est automatique
 ACTIVE = ('queued', 'running', 'done', 'placed')
 HEARTBEAT_TIMEOUT = 30
 
@@ -45,9 +47,15 @@ def ensure_tables():
                 cancel INTEGER NOT NULL DEFAULT 0,
                 error TEXT,
                 info TEXT,
-                created_at TEXT DEFAULT (datetime('now', 'localtime'))
+                created_at TEXT DEFAULT (datetime('now', 'localtime')),
+                crf INTEGER
             )
         """)
+        if 'crf' not in {r['name'] for r in db.execute("PRAGMA table_info(encode_jobs)")}:
+            try:
+                db.execute("ALTER TABLE encode_jobs ADD COLUMN crf INTEGER")
+            except sqlite3.OperationalError:
+                pass  # un autre worker vient de l'ajouter
         db.execute("CREATE TABLE IF NOT EXISTS encode_worker (id INTEGER PRIMARY KEY CHECK (id = 1), seen REAL)")
 
 
@@ -74,8 +82,10 @@ def _shared_files():
         raise EncodeError("qBittorrent injoignable : impossible de vérifier les seeds")
 
 
-def add_jobs(paths, convert_audio):
+def add_jobs(paths, convert_audio, crf=None):
     """Ajoute des fichiers à la file. Seuls ceux de l'analyse, non partagés, sont acceptés."""
+    if crf is not None and crf not in CRF_CHOICES:
+        raise EncodeError("CRF non autorisé")
     ensure_tables()
     allowed = {os.path.join(f['folder'], f['name']) for f in get_report()['files'] if f['status'] in ENCODABLE}
     with get_db() as db:
@@ -89,8 +99,8 @@ def add_jobs(paths, convert_audio):
         work_root = os.path.join(os.path.dirname(_root_of(path)), WORK_DIR)
         with get_db() as db:
             cursor = db.execute(
-                "INSERT INTO encode_jobs (input, work_dir, convert_audio, status) VALUES (?, ?, ?, 'queued')",
-                (path, work_root, 1 if convert_audio else 0))
+                "INSERT INTO encode_jobs (input, work_dir, convert_audio, status, crf) VALUES (?, ?, ?, 'queued', ?)",
+                (path, work_root, 1 if convert_audio else 0, crf))
             job_id = cursor.lastrowid
         _set(job_id, work_dir=os.path.join(work_root, str(job_id)))
     return len(selected)
@@ -173,7 +183,7 @@ def run_job(job_id):
 
         item = {'input': source, 'output': output, 'command': (command, temp_video), 'target_bitrate': target,
                 'is_hdr': is_hdr, 'is_dv': is_dv, 'convert_audio': convert,
-                'progress': lambda label: _set_phase(work, label)}
+                'progress': lambda label: _set_phase(work, label), 'crf_choisi': job['crf']}
         if not encoder.encode_file(item):
             raise EncodeError("L'encodage a échoué, voir encode.log dans le dossier de travail")
         valid, message = encoder.validate_encoded_file(source, output)
@@ -227,6 +237,7 @@ def list_jobs():
         'status': job['status'],
         'error': job['error'],
         'convert_audio': bool(job['convert_audio']),
+        'crf': job['crf'],
         'info': json.loads(job['info']) if job['info'] else None,
         'progress': _progress(job) if job['status'] == 'running' else None,
     } for job in rows]

@@ -55,13 +55,18 @@ document.addEventListener('DOMContentLoaded', function () {
         convert.checked = files.some(f => f.lossless);
         const option = element('label', 'encode-detail');
         option.append(convert, ' Convertir l\'audio sans perte en EAC3');
+        const crf = element('select', 'encode-filter');
+        [['', 'CRF automatique'], [20, 'CRF 20 (plus gros)'], [22, 'CRF 22'], [24, 'CRF 24 (plus petit)'],
+            [26, 'CRF 26 (très petit)']].forEach(([value, text]) => crf.add(new Option(text, value)));
+        crf.setAttribute('aria-label', 'Réglage de qualité');
         const start = button(label, 'encode-button', () => {
             start.disabled = true;
-            post('/encode/jobs', { paths: files.map(f => `${f.folder}/${f.name}`), convert_audio: convert.checked })
+            post('/encode/jobs', { paths: files.map(f => `${f.folder}/${f.name}`), convert_audio: convert.checked,
+                crf: crf.value ? Number(crf.value) : null })
                 .then(() => { start.textContent = 'Ajouté à la file'; loadJobs(); })
                 .catch(error => { start.disabled = false; alert(error.message); });
         });
-        controls.append(start, option);
+        controls.append(start, crf, option);
         return controls;
     }
 
@@ -152,11 +157,16 @@ document.addEventListener('DOMContentLoaded', function () {
                 element('p', 'encode-detail', `Encodé : ${describe(job.info.output)}`));
             if (job.info.crf) {
                 card.append(element('p', 'encode-detail', `Réglage choisi : CRF ${job.info.crf} `
-                    + `(extraits au CRF par défaut : ${(job.info.sample_kbps / 1000).toFixed(1)} Mbit/s)`));
+                    + (job.info.sample_kbps
+                        ? `(extraits au CRF par défaut : ${(job.info.sample_kbps / 1000).toFixed(1)} Mbit/s)`
+                        : '(à la main)')));
             }
             if (job.info.output.size >= job.info.source.size) {
                 card.append(element('p', 'encode-advice', '⚠️ La sortie n\'est pas plus petite : rejette-la'));
             }
+        }
+        if (job.crf && (job.status === 'queued' || job.status === 'running')) {
+            card.append(element('p', 'encode-detail', `CRF ${job.crf} choisi à la main`));
         }
         if (waiting && job.info && job.info.quality) card.append(...qualityBlock(job));
         const act = (label, action, question) => button(label, 'encode-button secondary', () => {
