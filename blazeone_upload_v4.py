@@ -269,6 +269,7 @@ class BlazeUpload:
         self.is_movie = False
         self.ask = input
         self.origin = ''   # nom de la release utilisée pour l'encode (exigé par c411)
+        self.added_from = ''   # release d'où viennent des pistes ajoutées (audio, sous-titres)
         self.video_files = []
         self.tech_data = []
         self.tmdb = None
@@ -892,6 +893,8 @@ class BlazeUpload:
     """
         if self.origin:
             nfo += f"Release source : {self.origin}\n"
+        if self.added_from:
+            nfo += f"Pistes ajoutées depuis : {self.added_from}\n"
         # Ajout MediaInfo pour chaque fichier vidéo (récursif, fonctionne aussi pour intégrale)
         NFO_MAXLEN = 65000
         EP_MAX = 10
@@ -1101,6 +1104,8 @@ class BlazeUpload:
                    ('Source / Release', 'Inconnue' if self.source == 'UNKNOWN' else self.source)]
         if self.origin:
             release.append(('Release d\'origine', self.origin))  # exigée par c411
+        if self.added_from:
+            release.append(('Pistes audio / sous-titres', self.added_from))
         if self.work_type in ('1', '2'):
             release.append(('Réencodage par', MY_NAME))
         release += [('Poids total', f"{sum(sizes) / 1024**3:.2f} GiB"),

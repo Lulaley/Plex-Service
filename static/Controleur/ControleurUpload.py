@@ -97,6 +97,7 @@ class WebUpload(BlazeUpload):
         self.tmdb_id = re.sub(r'\D', '', str(options.get('tmdb_id') or ''))
         if self.work_type in ('1', '2'):
             self.origin = re.sub(r'[\r\n\[\]]', '', str(options.get('origin') or '')).strip()[:200]
+        self.added_from = re.sub(r'[\r\n\[\]]', '', str(options.get('added_from') or '')).strip()[:200]
 
     def set_release(self, name):
         self.folder_name = name

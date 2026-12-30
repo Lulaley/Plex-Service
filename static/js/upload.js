@@ -39,6 +39,7 @@ document.addEventListener('DOMContentLoaded', function () {
             hardcoded_subs: byId('hardcoded-subs').value,
             tmdb_id: byId('tmdb-id').value,
             origin: byId('origin').value,
+            added_from: byId('added-from').value,
             release: byId('release').value
         };
     }
@@ -60,6 +61,7 @@ document.addEventListener('DOMContentLoaded', function () {
         byId('selected-path').textContent = path;
         byId('release').value = '';
         byId('origin').value = '';
+        byId('added-from').value = '';
         byId('source').value = byId('source').defaultValue;  // pas la team du film précédent
         fillOrigin();
         byId('preview').replaceChildren();
