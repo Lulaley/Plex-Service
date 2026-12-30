@@ -88,8 +88,14 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function qualityBlock(job) {
-        const { video, audio, samples } = job.info.quality;
+        const { video, audio, samples, cvvdp, vmaf } = job.info.quality;
         const nodes = [];
+        if (vmaf) nodes.push(element('p', 'encode-advice', `${vmaf.name} : ${vmaf.score} / 100`));
+        if (cvvdp) {
+            nodes.push(element('p', 'encode-advice', `ColorVideoVDP : ${cvvdp.mean} / 10, plus bas ${cvvdp.min} à `
+                + `${new Date(cvvdp.min_at * 1000).toISOString().slice(11, 19)}, ${cvvdp.extracts} extraits `
+                + '(10 = aucune différence visible)'));
+        }
         nodes.push(element('p', 'encode-advice', video
             ? `Image : SSIM moyen ${video.mean} (${ssimLabel(video.mean)}), plus bas ${video.min} à `
                 + `${new Date(video.min_at * 1000).toISOString().slice(11, 19)}, ${video.extracts} extraits`

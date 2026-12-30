@@ -1037,6 +1037,7 @@ class BlazeUpload:
                       ('Débit vidéo', f"{sum(video_rates) // len(video_rates)} kb/s" if video_rates else 'N/A'),
                       ('Débit global', f"{sum(total_rates) // len(total_rates)} kb/s" if total_rates else 'N/A'),
                       ('Conteneur', os.path.splitext(self.video_files[0])[1].lstrip('.').upper())]
+        technique += getattr(self, 'scores', [])  # notes de qualité d'un encodage fait par le site
 
         def table(header, rows):
             head = ''.join(f"[th]{cell}[/th]" for cell in header)

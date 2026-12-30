@@ -249,6 +249,27 @@ def _count_videos(folder):
                for _, _, files in os.walk(folder) for name in files)
 
 
+def vmaf_scores(videos):
+    """
+    Note VMAF d'une release, pour la présentation : [(nom, "96.7 / 100")].
+    Vide si une des vidéos n'a pas été notée ou si les modèles diffèrent.
+    """
+    ensure_tables()
+    scores = []
+    with get_db() as db:
+        for video in videos:
+            row = db.execute("SELECT info FROM encode_jobs WHERE output = ? AND info IS NOT NULL "
+                             "ORDER BY id DESC LIMIT 1", (video,)).fetchone()
+            vmaf = ((json.loads(row['info']).get('quality') or {}).get('vmaf')) if row else None
+            if not vmaf:
+                return []
+            scores.append(vmaf)
+    if not scores or len({s['name'] for s in scores}) != 1:
+        return []
+    mean = sum(s['score'] for s in scores) / len(scores)
+    return [(scores[0]['name'], f"{mean:.1f} / 100")]
+
+
 def encoded_list():
     """
     Encodages validés ou en cours de test, regroupés par film ou par saison,

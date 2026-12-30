@@ -189,6 +189,10 @@ def build_plan(path, options):
     if len({target for _, target in files}) != len(files):
         raise UploadError("Deux fichiers auraient le même nom dans la release")
     job.set_release(release)
+    if reencoded:
+        # Import tardif : ControleurEncodeJobs importe déjà ce module
+        from static.Controleur.ControleurEncodeJobs import vmaf_scores
+        job.scores = vmaf_scores(videos)  # avant le rangement, qui renomme les fichiers
     if job.is_file:
         data_dir = root if job.is_movie else os.path.dirname(videos[0])
     else:
