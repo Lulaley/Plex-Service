@@ -50,13 +50,16 @@ def _image_filter(path):
     """Force BT.709 sur une vidéo HD sans étiquette de couleur.
 
     Sinon ffmpeg la convertit en image avec BT.601, et les couleurs diffèrent de l'encodé.
+    L'image reçoit aussi les étiquettes BT.709 de l'encodé : sans elles, le navigateur
+    affiche les deux avec des courbes de luminosité différentes.
     """
     command = ['ffprobe', '-v', 'error', '-select_streams', 'v:0',
                '-show_entries', 'stream=color_space,height', '-of', 'json', path]
     streams = json.loads(subprocess.run(command, capture_output=True, text=True).stdout or '{}').get('streams')
     stream = streams[0] if streams else {}
     if stream.get('color_space', 'unknown') == 'unknown' and stream.get('height', 0) >= 720:
-        return ['-vf', 'scale=in_color_matrix=bt709,format=rgb48be']
+        return ['-vf', 'scale=in_color_matrix=bt709,format=rgb48be,'
+                       'setparams=color_primaries=bt709:color_trc=bt709']
     return []
 
 
