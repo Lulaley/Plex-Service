@@ -23,6 +23,14 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const formatSize = bytes => (bytes / 1e9).toFixed(1) + ' Go';
 
+    function formatDuration(seconds) {
+        const minutes = Math.round(seconds / 60);
+        return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
+    }
+
+    const formatDate = timestamp => new Date(timestamp * 1000).toLocaleString('fr-FR',
+        { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
     function element(tag, className, text) {
         const node = document.createElement(tag);
         node.className = className;
@@ -158,6 +166,10 @@ document.addEventListener('DOMContentLoaded', function () {
         if (job.status === 'running') card.append(...progressBar(job.progress));
         if (job.error) card.append(element('p', 'encode-advice', job.error));
         const waiting = job.status === 'done' || job.status === 'placed';
+        if (job.info && job.info.finished) {
+            card.append(element('p', 'encode-detail',
+                `Terminé le ${formatDate(job.info.finished)} · durée ${formatDuration(job.info.elapsed)}`));
+        }
         if (waiting && job.info) {
             card.append(element('p', 'encode-detail', `Original : ${describe(job.info.source)}`),
                 element('p', 'encode-detail', `Encodé : ${describe(job.info.output)}`));

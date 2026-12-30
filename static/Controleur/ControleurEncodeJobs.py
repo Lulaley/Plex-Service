@@ -158,6 +158,7 @@ def run_job(job_id):
     """Encode un travail (appelé par le service, dans un processus dédié)."""
     job = get_job(job_id)
     source, work = job['input'], job['work_dir']
+    started = time.time()
     try:
         os.makedirs(work, exist_ok=True)
         if shutil.disk_usage(work).free < os.path.getsize(source) * 1.2:
@@ -191,7 +192,9 @@ def run_job(job_id):
             raise EncodeError(f"Sortie non conforme : {message}")
         info = {'source': _describe(source), 'output': _describe(output),
                 'quality': _quality(source, output, work),
-                'crf': item.get('crf'), 'sample_kbps': item.get('sample_kbps')}
+                'crf': item.get('crf'), 'sample_kbps': item.get('sample_kbps'),
+                # Durée totale, mesures de qualité comprises
+                'elapsed': int(time.time() - started), 'finished': int(time.time())}
         _set(job_id, status='done', info=json.dumps(info))
         write_log(f"Encodage terminé, en attente de validation : {output}")
     except Exception as e:
