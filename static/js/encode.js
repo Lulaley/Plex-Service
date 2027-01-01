@@ -64,8 +64,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const option = element('label', 'encode-detail');
         option.append(convert, ' Convertir l\'audio sans perte en EAC3');
         const crf = element('select', 'encode-filter');
-        [['', 'CRF automatique'], [20, 'CRF 20 (plus gros)'], [22, 'CRF 22'], [24, 'CRF 24 (plus petit)'],
-            [26, 'CRF 26 (très petit)']].forEach(([value, text]) => crf.add(new Option(text, value)));
+        [['', 'CRF automatique'], [20, 'CRF 20 (plus gros)'], [21, 'CRF 21'], [22, 'CRF 22'],
+            [23, 'CRF 23'], [24, 'CRF 24 (plus petit)'], [26, 'CRF 26 (très petit)']].forEach(([value, text]) => crf.add(new Option(text, value)));
         crf.setAttribute('aria-label', 'Réglage de qualité');
         const start = button(label, 'encode-button', () => {
             start.disabled = true;

@@ -347,7 +347,8 @@ def build_ffmpeg_command(input_file, output_file, bitrate_kbps, hdr_metadata=Non
 
     # Ajout du flag HDR10 si métadonnées HDR présentes
     if hdr_metadata and hdr_metadata.get('color_transfer') == 'smpte2084':
-        x265_params += ":hdr10=1"
+        # hdr10-opt : moins de la moitié du débit sur Digger, ColorVideoVDP inchangé (1 extrait mesuré)
+        x265_params += ":hdr10=1:hdr10-opt=1"
     elif not (hdr_metadata and hdr_metadata.get('color_transfer') == 'smpte2084'):
         # SDR : forcer BT.709 directement dans le bitstream x265
         cp = (hdr_metadata or {}).get('color_primaries', '')

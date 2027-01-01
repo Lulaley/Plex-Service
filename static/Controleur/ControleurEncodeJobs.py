@@ -25,7 +25,7 @@ WORK_DIR = '.encode_work'
 TEST_SUFFIX = '.NOUVEAU.mkv'
 # Statuts de l'analyse depuis lesquels un encodage peut être demandé
 ENCODABLE = ('pret',)
-CRF_CHOICES = (20, 22, 24, 26)  # réglages proposés ; sans choix, le CRF est automatique
+CRF_CHOICES = (20, 21, 22, 23, 24, 26)  # réglages proposés ; sans choix, le CRF est automatique
 ACTIVE = ('queued', 'running', 'done', 'placed')
 HEARTBEAT_TIMEOUT = 30
 
